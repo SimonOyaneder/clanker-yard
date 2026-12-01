@@ -1,7 +1,8 @@
 import type { CachedIssue, ClankerProject, DefRecord } from "@clanker/api"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { type RepoRow, useAppData } from "@/app-data"
-import { SaveBar, useSaveShortcut } from "@/components/settings-form/settings-fields"
+import { Field, SaveBar, Section, useSaveShortcut } from "@/components/settings-form/settings-fields"
+import { Switch } from "@/components/ui/switch"
 import { ConfigPortSection } from "@/components/project-settings/config-port-section"
 import { SettingsNav, type SettingsNavItem } from "@/components/settings-form/settings-nav"
 import { ConventionsSection, FlowSection, LimitsSection, QueueSection, ReposSection, StatusMappingSection, TrackerSection } from "@/components/project-settings/settings-sections"
@@ -64,6 +65,7 @@ const navOf = (project: ClankerProject): SettingsNavItem[] => [
   { id: "limits", label: "Apilado y gasto" },
   { id: "conventions", label: "Convenciones" },
   { id: "config", label: "Exportar e importar" },
+  { id: "archive", label: "Archivo del proyecto" },
 ]
 
 function SettingsForm({ project, focus, onFocused, onControls, flows, profiles, repos, issues }: TabProps & Loaded) {
@@ -138,7 +140,7 @@ function SettingsForm({ project, focus, onFocused, onControls, flows, profiles, 
       }
       const section = document.getElementById(`settings-${focus}`)
       section?.scrollIntoView({ block: "start" })
-      section?.querySelector<HTMLElement>("input, [role=combobox]")?.focus({ preventScroll: true })
+      section?.querySelector<HTMLElement>("input, [role=combobox], [role=switch]")?.focus({ preventScroll: true })
       onFocused()
     }
     frame = requestAnimationFrame(arrive)
@@ -159,6 +161,11 @@ function SettingsForm({ project, focus, onFocused, onControls, flows, profiles, 
           <LimitsSection {...shared} />
           <ConventionsSection {...shared} hasContext={project.conventions.context !== undefined} />
           <ConfigPortSection project={project} disabled={dirty} />
+          <Section id="archive" title="Archivo del proyecto" description="Al archivar, el proyecto conserva su historial. Puedes abrirlo desde Archivados en la barra lateral o buscarlo con ⌘K.">
+            <Field id="project-archived" label="Proyecto archivado" hint="Al desarchivar, el proyecto vuelve a la lista principal con el desarrollo pausado.">
+              <Switch id="project-archived" aria-describedby="project-archived-hint" checked={draft.archived} onCheckedChange={(archived) => update({ archived })} />
+            </Field>
+          </Section>
 
           {dirty ? (
             <SaveBar

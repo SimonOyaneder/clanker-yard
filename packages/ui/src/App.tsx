@@ -329,6 +329,10 @@ function Shell() {
       testCodex: probeCodex,
       disconnectCodex,
       ...projectActions,
+      editProjectArchive: () => {
+        setSettingsFocus("archive")
+        go({ module: "projects", runId: null, issueId: null, tab: "settings" })
+      },
       editQueueFilters: () => {
         setSettingsFocus("queue")
         go({ module: "projects", runId: null, issueId: null, tab: "settings" })

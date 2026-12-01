@@ -31,6 +31,7 @@ export interface AppActions {
   boostIssue: (project: ClankerProject, issue: CachedIssue) => Promise<void>
   /** Abre Ajustes del proyecto en la sección de filtros de la cola. */
   editQueueFilters: () => void
+  editProjectArchive: () => void
   /** Abre Ajustes del proyecto en Flujo y parámetros, donde se elige el flujo y el perfil por defecto. */
   editFlow: () => void
   /** Abre Ajustes del proyecto en Proyecto del tracker, donde se elige de qué proyecto de Linear sale la cola. */

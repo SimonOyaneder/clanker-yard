@@ -162,3 +162,24 @@ test("el máximo de pisos se guarda desde Apilado y gasto", async ({ window: pag
     await snap(page, "ajustes-pisos", theme);
   }
 });
+test("archivar oculta el proyecto y desarchivar desde Ajustes lo devuelve pausado", async ({ window: page, home }) => {
+  const client = coreClient(home);
+  const project = (await client.projects.list()).find((p) => p.slug === "ajustes")!;
+  const entry = sidebar(page).getByRole("button", { name: /Ajustes demo/ });
+  await entry.click();
+  await page.keyboard.press("Meta+Shift+3");
+  const archived = page.getByRole("switch", { name: "Proyecto archivado" });
+  await archived.click();
+  await page.getByRole("button", { name: /Guardar cambios/ }).click();
+  await expect(entry).toBeHidden();
+  await expect(archived).toBeChecked();
+  await section(page, "Archivo del proyecto").scrollIntoViewIfNeeded();
+  for (const theme of ["light", "dark"] as const) {
+    await setTheme(page, theme);
+    await snap(page, "ajustes-archivo", theme);
+  }
+  await archived.click();
+  await page.getByRole("button", { name: /Guardar cambios/ }).click();
+  await expect(entry).toBeVisible();
+  await expect.poll(async () => (await client.projects.get({ id: project.id })).status).toBe("paused");
+});

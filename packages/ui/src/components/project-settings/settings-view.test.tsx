@@ -126,7 +126,7 @@ test("el índice lleva a cada sección y marca la que se clicó", async () => {
 
   expect(scrolled).toEqual(["settings-limits"])
   expect(within(nav).getByRole("button", { name: "Apilado y gasto" }).getAttribute("aria-current")).toBe("location")
-  expect(within(nav).getAllByRole("button").map((b) => b.textContent)).toEqual(["Repos", "Proyecto del tracker", "Filtros de la cola", "Mapeo de estados", "Flujo y parámetros", "Apilado y gasto", "Convenciones", "Exportar e importar"])
+  expect(within(nav).getAllByRole("button").map((b) => b.textContent)).toEqual(["Repos", "Proyecto del tracker", "Filtros de la cola", "Mapeo de estados", "Flujo y parámetros", "Apilado y gasto", "Convenciones", "Exportar e importar", "Archivo del proyecto"])
 })
 
 test("la ayuda de un parámetro avisa que otro flujo lo lee con otro default", async () => {

@@ -310,6 +310,9 @@ export function CommandPalette({ open, onOpenChange, projects, current, runs, is
               <Settings2 /> Ajustes de {current.name}
               <CommandShortcut>⇧⌘3</CommandShortcut>
             </CommandItem>
+            <CommandItem onSelect={run(actions.editProjectArchive)}>
+              <Settings2 /> {current.status === "archived" ? "Desarchivar" : "Archivar"} proyecto…
+            </CommandItem>
             <CommandItem value="editar filtros de la cola del proyecto" onSelect={run(actions.editQueueFilters)}>
               <Filter /> Filtros de la cola de {current.name}
             </CommandItem>

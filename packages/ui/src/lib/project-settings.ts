@@ -115,6 +115,7 @@ export interface ConventionsDraft {
 }
 
 export interface ProjectDraft {
+  archived: boolean
   /** El proyecto del tracker (`trackerRef`); en un proyecto local no se edita. */
   trackerRef: string
   /** La cuenta del tracker (`trackerAccount`); la fija el selector junto con el proyecto. */
@@ -144,6 +145,7 @@ export const managedParams = (flows: readonly DefRecord[]): string[] => allParam
 export function draftOf(project: ClankerProject, managed: readonly string[]): ProjectDraft {
   const c = project.conventions
   return {
+    archived: project.status === "archived",
     trackerRef: project.trackerRef,
     trackerAccount: project.trackerAccount,
     repos: project.repos.map((r) => ({ repoId: r.repoId, labels: [...r.labels] })),
@@ -275,6 +277,7 @@ function paramValue(spec: ParamSpec | undefined, text: string): string | number 
  */
 export function patchOf(draft: ProjectDraft, base: ProjectDraft, project: ClankerProject, specs: readonly ParamSpec[]): ProjectPatch {
   const patch: ProjectPatch = {}
+  if (draft.archived !== base.archived) patch.status = draft.archived ? "archived" : "paused"
   if (project.tracker !== "local" && draft.trackerRef !== base.trackerRef) patch.trackerRef = draft.trackerRef
   if (project.tracker !== "local" && draft.trackerAccount !== null && draft.trackerAccount !== base.trackerAccount) patch.trackerAccount = draft.trackerAccount
   if (!sameValue(draft.repos, base.repos)) patch.repos = draft.repos.map((r) => ({ repoId: r.repoId, labels: r.labels }))
@@ -325,6 +328,7 @@ export function undoPatch(project: ClankerProject, patch: ProjectPatch): Project
 export function changedSections(patch: ProjectPatch): string[] {
   const names: [keyof ProjectPatch, string][] = [
     ["trackerRef", "proyecto del tracker"],
+    ["status", "archivo del proyecto"],
     ["trackerAccount", "cuenta del tracker"],
     ["repos", "repos"],
     ["queueFilter", "filtros de la cola"],
