@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import {
   createAskpass,
@@ -455,5 +455,27 @@ describe("askpass", () => {
     const { env } = await askpass.issue(credentials, GITHUB);
 
     expect(await ask({ ...env, CLANKER_ASKPASS_TICKET: "inventado" }, "Username for 'https://github.com': ")).toMatchObject({ ok: false });
+  });
+
+  test("rearma los scripts que la limpieza de TMPDIR borró, y dos tickets a la vez comparten el nuevo", async () => {
+    const first = await askpass.issue(credentials, GITHUB);
+    // Como `dirhelper` de macOS: borra los archivos viejos y deja el socket.
+    rmSync(first.env.GIT_ASKPASS!);
+    rmSync(join(dirname(first.env.GIT_ASKPASS!), "askpass.cjs"));
+
+    const [a, b] = await Promise.all([askpass.issue(credentials, GITHUB), askpass.issue(credentials, GITHUB)]);
+
+    expect(a.env.GIT_ASKPASS).toBe(b.env.GIT_ASKPASS);
+    expect(await ask(a.env, "Username for 'https://github.com': ")).toEqual({ ok: true, stdout: ACCOUNT });
+  });
+
+  test("si borraron la carpeta entera, levanta un socket nuevo", async () => {
+    const first = await askpass.issue(credentials, GITHUB);
+    rmSync(dirname(first.env.GIT_ASKPASS!), { recursive: true, force: true });
+
+    const { env } = await askpass.issue(credentials, GITHUB);
+
+    expect(existsSync(env.GIT_ASKPASS!)).toBe(true);
+    expect(await ask(env, "Username for 'https://github.com': ")).toEqual({ ok: true, stdout: ACCOUNT });
   });
 });

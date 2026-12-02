@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { access, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -52,6 +52,14 @@ interface Ticket {
 
 type Reply = { value: string } | { error: string };
 
+interface Started {
+  dir: string;
+  server: Server;
+  socketPath: string;
+  script: string;
+  command: string;
+}
+
 /** El script de `GIT_ASKPASS`. Va como texto: el core se empaqueta y no hay un archivo suelto que apuntar. */
 const SCRIPT = `const net = require("node:net");
 const socket = net.connect(process.env.${SOCKET_ENV});
@@ -78,7 +86,7 @@ socket.write(JSON.stringify({ ticket: process.env.${TICKET_ENV}, prompt: process
 
 export function createAskpass({ now = Date.now }: AskpassOptions = {}): Askpass {
   const tickets = new Map<string, Ticket>();
-  let started: Promise<{ dir: string; server: Server; command: string }> | undefined;
+  let started: Promise<Started> | undefined;
 
   function redeem(ticketId: unknown, prompt: unknown): Reply {
     const ticket = typeof ticketId === "string" ? tickets.get(ticketId) : undefined;
@@ -94,7 +102,7 @@ export function createAskpass({ now = Date.now }: AskpassOptions = {}): Askpass 
     return { value: ticket.credentials[asked.kind] };
   }
 
-  async function start() {
+  async function start(): Promise<Started> {
     // Un directorio 0700 propio: el socket solo lo abre este usuario.
     const dir = await mkdtemp(join(tmpdir(), "clanker-askpass-"));
     const socketPath = join(dir, "s");
@@ -130,7 +138,7 @@ export function createAskpass({ now = Date.now }: AskpassOptions = {}): Askpass 
         `#!/bin/sh\nELECTRON_RUN_AS_NODE=1 ${SOCKET_ENV}=${shellQuote(socketPath)} exec ${shellQuote(process.execPath)} ${shellQuote(script)} "$@"\n`,
         { mode: 0o700 },
       );
-      return { dir, server, command };
+      return { dir, server, socketPath, script, command };
     } catch (error) {
       server.close();
       await rm(dir, { recursive: true, force: true });
@@ -138,10 +146,26 @@ export function createAskpass({ now = Date.now }: AskpassOptions = {}): Askpass 
     }
   }
 
+  /**
+   * El core vive semanas y macOS borra de `TMPDIR` los archivos de más de 3 días (`dirhelper`, cada
+   * día a las 03:35): sin el script, cada git autenticado falla con `cannot exec askpass.sh`. Antes
+   * de cada ticket se comprueba que el script, su `.cjs` y el socket sigan ahí y, si falta alguno, se
+   * levanta todo de nuevo. Las llamadas se encadenan para que dos tickets no levanten dos sockets.
+   */
+  function ready(): Promise<Started> {
+    const previous = started;
+    started = (async () => {
+      const current = await previous?.catch(() => undefined);
+      if (current && (await intact(current))) return current;
+      if (current) await discard(current);
+      return start();
+    })();
+    return started;
+  }
+
   return {
     async issue(credentials, url) {
-      started ??= start();
-      const { command } = await started;
+      const { command } = await ready();
       const t = now();
       for (const [id, ticket] of tickets) if (ticket.expiresAt <= t) tickets.delete(id);
       const id = randomBytes(32).toString("base64url");
@@ -153,13 +177,25 @@ export function createAskpass({ now = Date.now }: AskpassOptions = {}): Askpass 
     },
     async close() {
       tickets.clear();
-      if (!started) return;
-      const { dir, server } = await started;
+      const current = await started?.catch(() => undefined);
       started = undefined;
-      server.close();
-      await rm(dir, { recursive: true, force: true });
+      if (current) await discard(current);
     },
   };
+}
+
+async function intact({ socketPath, script, command }: Started): Promise<boolean> {
+  try {
+    await Promise.all([access(socketPath), access(script), access(command)]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function discard({ dir, server }: Started): Promise<void> {
+  server.close();
+  await rm(dir, { recursive: true, force: true });
 }
 
 /** `Username for 'https://github.com': ` o `Password for 'https://simon@github.com': `, como los arma git. */
