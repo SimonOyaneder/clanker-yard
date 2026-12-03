@@ -19,6 +19,8 @@ const TRACKER_PROJECTS = [
 ]
 
 export function createMemoryAppData(now = Date.now()): AppData & ChatData {
+  let manualReviewStarted = false
+  let reviewDelay = 5
   const enabledReviewRepos = new Set(["octocat/demo"])
   const min = (m: number) => now - m * 60_000
   let nextId = 100
@@ -439,7 +441,7 @@ export function createMemoryAppData(now = Date.now()): AppData & ChatData {
       review: { type: "agent", role: "incoming-lead", mode: "review", brief: {}, on: { ok: "draft" } },
       draft: { type: "action", action: "incoming.draft", args: {}, on: { ok: "@done" } },
     } })
-  const reviewRuns = [19, 24].map(number => {
+  const reviewRuns = [19, 24, 42].map(number => {
     const done = number === 24
     return run(number, 1, done ? "done" : "running", 16, [
       step(number * 10, "snapshot", "done", ran(16, 15)),
@@ -690,6 +692,12 @@ export function createMemoryAppData(now = Date.now()): AppData & ChatData {
       if (at !== -1) breakers.splice(at, 1)
       return null
     },
+    startReview: async ({ repo, account, number }) => {
+      if (repo !== "octocat/demo" || account !== "octocat" || number !== 42) throw new Error("La solicitud de review ya no está vigente.")
+      manualReviewStarted = true
+      return id("run", number)
+    },
+    setReviewDelay: async ({ minutes }) => { reviewDelay = minutes; return null },
     setReviewEnabled: async ({ repoId, enabled }) => {
       const remote = repoRows.find(r => r.repo.id === repoId)?.repo.remote
       if (!remote) throw new Error("El repositorio no tiene remoto de GitHub.")
@@ -697,7 +705,8 @@ export function createMemoryAppData(now = Date.now()): AppData & ChatData {
       else enabledReviewRepos.delete(remote)
       return null
     },
-    reviewInbox: async () => ({ connected: true, checkedAt: now, enabledRepos: [...enabledReviewRepos], rows: [
+    reviewInbox: async () => ({ connected: true, checkedAt: now, delayMinutes: reviewDelay, enabledRepos: [...enabledReviewRepos], rows: [
+      { title: "Corregir el filtro de fechas", number: 42, review: "requested" as const, run: manualReviewStarted ? "running" as const : null },
       { title: "Validar la fecha de cierre", number: 24, review: "draft" as const, run: "done" as const },
       { title: "Agregar el historial de cambios", number: 19, review: "requested" as const, run: "running" as const },
       { title: "Actualizar los filtros de búsqueda", number: 16, review: "published" as const, run: null },

@@ -117,7 +117,7 @@ export function createReviewInbox(store: Store, connections: Pick<Connections, "
       const assignments = localAssignments(store, account);
       for (const { requested, ...row } of JSON.parse(snapshot.cursor) as GitHubRow[]) {
         const assignment = assignments.get(row.url.toLowerCase());
-        rows.push({ ...row, scheduled: requested && !!assignment && !assignment.runId, dueAt: assignment?.dueAt ?? null,
+        rows.push({ ...row, requested, scheduled: requested && !!assignment && !assignment.runId, dueAt: assignment?.dueAt ?? null,
           runId: assignment?.runId ?? null, run: assignment?.run ?? null, outcome: assignment?.outcome ?? null });
       }
     }

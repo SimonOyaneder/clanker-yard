@@ -133,6 +133,8 @@ export interface AppData extends Partial<ChatData> {
   /** Los PRs abiertos que Watch conoce (los que abrió el sistema y los de tu búsqueda), con su estado ya leído y las señales de su pack. */
   openPrs(): Promise<CachedPr[]>
   reviewInbox(refresh?: boolean): ReturnType<Client["prs"]["inbox"]>
+  setReviewDelay: Client["prs"]["setReviewDelay"]
+  startReview: Client["prs"]["startReview"]
   setReviewEnabled: Client["prs"]["setReviewEnabled"]
   /** Relee cada PR de GitHub y deja el estado en el caché: los cambios llegan después por `events` como `pr.changed`. */
   refreshPrs(refs: PrRef[]): Promise<void>

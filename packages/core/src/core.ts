@@ -243,9 +243,10 @@ export async function startCore(opts: StartCoreOptions): Promise<Core> {
   );
   // El filtro de learnings pide un modelo barato de Claude: corre en `claude-sdk` salvo que `CORE_RUNTIME` fuerce otro.
   const learnings = createLearnings({ store, runtime: runtimes.forced ?? runtimes.all.find((r) => r.id === CLAUDE_RUNTIME_ID) ?? runtimes.default });
+  let reviewDelay = opts.incomingReview?.delayMinutes ?? 5;
   const enabledReviews = [...opts.incomingReview?.repos ?? []];
   const incoming = createIncomingReviews({ store, connections: opts.connections, repos, workspaces, dataDir, artifacts,
-    enabled: enabledReviews, references: opts.incomingReview?.references,
+    enabled: enabledReviews, delayMinutes: () => reviewDelay, references: opts.incomingReview?.references,
     prefix: (name) => packs.packFor({ githubOrg: name.split("/")[0] }).conventions.councilPrefix ?? "" });
   const stepBrief = createStepBriefs({ store, workspaces, briefs: createBriefs({ workspaces, artifacts }), artifacts, issues, learnings, trackers, projects });
   const flows = createFlows({
@@ -444,6 +445,17 @@ export async function startCore(opts: StartCoreOptions): Promise<Core> {
     prs,
     prCache,
     reviewInbox,
+    reviewDelay: () => reviewDelay,
+    setReviewDelay(minutes) {
+      writeReviewRepos(dataDir, enabledReviews, minutes);
+      reviewDelay = minutes;
+      store.tx(tx => tx.emit({ type: "reviewInbox.refresh", origin: "ui", payload: {} }));
+    },
+    startReview(ref) {
+      const [error] = installBuiltins({ defs, flows, extra: [incomingTemplate] });
+      if (error) throw error;
+      return incoming.startNow(ref, flows);
+    },
     setReviewEnabled(remote, enabled) {
       if (enabledReviews.includes(remote) === enabled) return;
       if (enabled && !enabledReviews.length) {

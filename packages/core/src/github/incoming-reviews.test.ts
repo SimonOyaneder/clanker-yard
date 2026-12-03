@@ -89,7 +89,8 @@ describe("review entrante desde Watch hasta el borrador", () => {
       for (const area of ["bugs", "ops", "tests", "patterns", "framework", "lead", "voz"]) {
         writeFileSync(join(references, `${area}.md`), area.repeat(5000)); // las rúbricas no caben inline en un brief
       }
-      const service = () => createIncomingReviews({ store: h.store, artifacts: h.artifacts, dataDir: h.home.dir, references, reportsDir: h.home.dir, enabled: ["example/repo"], repos,
+      const enabled = ["example/repo"];
+      const service = () => createIncomingReviews({ store: h.store, artifacts: h.artifacts, dataDir: h.home.dir, references, reportsDir: h.home.dir, enabled, repos,
         connections: { githubClient: () => client }, workspaces: { fetch: async () => "ok", fetchPr: async () => "ok" } });
       incoming = service();
       h.flows.registerAction(incoming.snapshot);
@@ -100,7 +101,12 @@ describe("review entrante desde Watch hasta el borrador", () => {
       await service().poll("ana", 299_999, h.flows);
       const rows = () => h.store.db.select().from(incomingReviews).all();
       expect(rows()[0]?.runId).toBeNull();
-      await service().poll("ana", 300_000, h.flows);
+      if (scenario === "manual") {
+        enabled.pop();
+        const ref = { account: "ana", repo: "example/repo", number: 17 };
+        const first = await incoming.startNow(ref, h.flows);
+        expect(await incoming.startNow(ref, h.flows)).toBe(first);
+      } else await service().poll("ana", 300_000, h.flows);
       const run = rows()[0]!.runId!;
       await h.finished(run);
       const aborted = scenario === "withdrawn" || scenario === "discarded";
@@ -118,6 +124,7 @@ describe("review entrante desde Watch hasta el borrador", () => {
       await service().poll("ana", 600_000, h.flows);
       expect(rows().map((r) => r.runId)).toEqual([run]);
       expect(comments).toEqual(["comentario personal"]);
+      if (!enabled.length) enabled.push("example/repo");
       request = "request-2";
       await incoming.poll("ana", 900_000, h.flows);
       expect(rows()).toHaveLength(2);

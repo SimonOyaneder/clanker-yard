@@ -16,14 +16,14 @@ const ClientId = z.strictObject({ clientId: z.string().trim().min(1) });
 const GitHubApp = z.strictObject({ clientId: z.string().trim().min(1), slug: z.string().trim().min(1).optional() });
 
 const ConfigFile = z.strictObject({
-  incomingReview: z.object({ repos: z.array(z.string().regex(/^[\w.-]+\/[\w.-]+$/)), references: z.string().min(1).optional() }).optional(),
+  incomingReview: z.object({ repos: z.array(z.string().regex(/^[\w.-]+\/[\w.-]+$/)), delayMinutes: z.int().min(0).max(10080).optional(), references: z.string().min(1).optional() }).optional(),
   githubApp: GitHubApp.optional(),
   linear: ClientId.optional(),
 });
 
 /** La configuración del core que el usuario escribe a mano (`docs/github-app.md`). */
 export interface CoreConfig {
-  incomingReview?: { repos: string[]; references?: string };
+  incomingReview?: { repos: string[]; delayMinutes?: number; references?: string };
   /** El client_id de la GitHub App; sin él no se puede iniciar el device flow. */
   githubApp?: { clientId: string; slug?: string };
   /** El client_id de la OAuth app de Linear; sin él `connections` usa el que trae incluido. */
@@ -70,10 +70,10 @@ function readConfigFile(path: string): z.infer<typeof ConfigFile> {
 }
 
 /** Reemplaza el archivo completo de forma atómica, conservando los demás ajustes y las referencias del council. */
-export function writeReviewRepos(dataDir: string, repos: string[]) {
+export function writeReviewRepos(dataDir: string, repos: string[], delayMinutes?: number) {
   const path = join(dataDir, "config.json");
   const config = readConfigFile(path);
-  config.incomingReview = { ...config.incomingReview, repos };
+  config.incomingReview = { ...config.incomingReview, repos, ...(delayMinutes !== undefined && { delayMinutes }) };
   writeFileSync(`${path}.new`, JSON.stringify(config, null, 2) + "\n", { mode: 0o600 });
   renameSync(`${path}.new`, path);
 }

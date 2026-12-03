@@ -3,7 +3,7 @@ import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
-import { ArtifactHash, type RunId } from "@clanker/api";
+import { ArtifactHash, type PrRef, type RunId } from "@clanker/api";
 import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Connections } from "../connections/connections";
@@ -12,18 +12,19 @@ import type { Engine, StepBriefRequest } from "../flows/engine";
 import { git, gitRaw, tryGit } from "../git/git";
 import { githubUnauthorized } from "../breakers/breakers";
 import type { Repos } from "../repos/repos";
-import { artifactRefs, incomingReviews as requests } from "../store/schema";
+import { artifactRefs, runs, incomingReviews as requests } from "../store/schema";
 import type { Artifacts } from "../artifacts/artifacts";
 import type { Store } from "../store/store";
 import type { Workspaces } from "../workspaces/workspaces";
 import { ADD_FINDING, CREATE_DRAFT, currentRequest, searchRequested } from "./incoming-api";
+import { BadRequestError } from "../errors/domain";
 import { Findings } from "./incoming-template";
 import { cleanMessage } from "../commits/apply";
 import { councilReferences, manualReviews } from "./incoming-context";
 
 type Row = typeof requests.$inferSelect;
 const Empty = z.object({});
-const DELAY = 5 * 60_000;
+
 const DraftInput = z.object({ findings: z.union([Findings.shape.findings, z.object({ artifact: ArtifactHash })]) });
 const Report = Findings.extend({ number: z.number(), head: z.string(), branch: z.string(), baseBranch: z.string(), issue: z.string().nullable() });
 const areas = {
@@ -35,9 +36,10 @@ const areas = {
   framework: "contratos del framework y compatibilidad de las versiones instaladas",
 };
 
-export function createIncomingReviews({ store, connections, repos, workspaces, dataDir, enabled, references: configured, artifacts, prefix, reportsDir }: {
+export function createIncomingReviews({ store, connections, repos, workspaces, dataDir, enabled, delayMinutes = () => 5, references: configured, artifacts, prefix, reportsDir }: {
   store: Store; connections: Pick<Connections, "githubClient">; repos: Pick<Repos, "byRemote" | "config">;
   workspaces: Pick<Workspaces, "fetch" | "fetchPr">; dataDir: string; enabled: string[];
+  delayMinutes?: () => number;
   references?: string;
   reportsDir?: string;
   artifacts: Pick<Artifacts, "put" | "ref" | "get">;
@@ -47,6 +49,33 @@ export function createIncomingReviews({ store, connections, repos, workspaces, d
   const byRun = (id: RunId) => store.db.select().from(requests).where(eq(requests.runId, id)).get();
   const dir = (id: RunId) => join(dataDir, "incoming-reviews", id);
 
+  async function observe({ account, repo: name, number }: PrRef, at: number, flows: Pick<Engine, "start">, manual: boolean, stopping = () => false) {
+    const repo = repos.byRemote(name);
+    if (!repo || repos.config(repo.id).remote?.account !== account) {
+      if (manual) throw new BadRequestError("Registra el repositorio con la cuenta que recibió la solicitud.");
+      return;
+    }
+    const current = await currentRequest(connections.githubClient(account), name, number);
+    if (!current || stopping() || (!manual && !enabled.includes(name))) return;
+    const { requestId } = current;
+    return store.tx(tx => {
+      tx.db.insert(requests).values({ requestId, number, repoId: repo.id, account, dueAt: at + delayMinutes() * 60_000, draftId: current.draft }).onConflictDoNothing().run();
+      const row = tx.db.select().from(requests).where(eq(requests.requestId, requestId)).get()!;
+      if (row.account !== account || (row.draftId && row.draftId !== current.draft)) return;
+      if (row.runId) return row.runId;
+      if (!manual && row.dueAt > at) return;
+      const runId = flows.start("incoming-review", { type: "pr", id: `${name}#${number}:${requestId}` }, manual ? { manual: true } : {}, { by: manual ? "ui" : "watch", profile: "incoming-medio", tx });
+      tx.db.update(requests).set({ runId, draftId: current.draft }).where(eq(requests.requestId, requestId)).run();
+      return runId;
+    });
+  }
+
+  async function startNow(ref: PrRef, flows: Pick<Engine, "start">) {
+    const run = await observe(ref, Date.now(), flows, true);
+    if (!run) throw new BadRequestError("La solicitud de review o el borrador ya no está vigente en GitHub.");
+    return run;
+  }
+
   async function poll(account: string, at: number, flows: Pick<Engine, "start">,
     attempt: (scope: string, work: () => Promise<void>) => Promise<void> = (_, work) => work(),
     stopping: () => boolean = () => false) {
@@ -54,25 +83,12 @@ export function createIncomingReviews({ store, connections, repos, workspaces, d
     for (const name of enabled) {
       const repo = repos.byRemote(name);
       if (!repo || repos.config(repo.id).remote?.account !== account) continue;
-      const repoId = repo.id;
-      async function observe(number: number) {
-        const current = await currentRequest(client, name, number);
-        if (!current || stopping() || !enabled.includes(name)) return;
-        const { requestId } = current;
-        store.tx((tx) => {
-          tx.db.insert(requests).values({ requestId, number, repoId, account, dueAt: at + DELAY, draftId: current.draft }).onConflictDoNothing().run();
-          const row = tx.db.select().from(requests).where(eq(requests.requestId, requestId)).get()!;
-          if (row.account !== account || row.runId || row.dueAt > at || (row.draftId && row.draftId !== current.draft)) return;
-          const runId = flows.start("incoming-review", { type: "pr", id: `${name}#${number}:${requestId}` }, {}, { by: "watch", profile: "incoming-medio", tx });
-          tx.db.update(requests).set({ runId, draftId: current.draft }).where(eq(requests.requestId, requestId)).run();
-        });
-      }
       await attempt(`${account} ${name} review requests`, async () => {
         for (let page = 1; !stopping(); page++) {
           const result = await searchRequested(client, store, account, name, page);
           for (const number of result.numbers) {
             if (stopping()) return;
-            await attempt(`${account} ${name}#${number} assignment`, () => observe(number));
+            await attempt(`${account} ${name}#${number} assignment`, async () => { await observe({ account, repo: name, number }, at, flows, false, stopping); });
           }
           if (!result.more) break;
         }
@@ -84,7 +100,8 @@ export function createIncomingReviews({ store, connections, repos, workspaces, d
     const row = byRun(runId);
     if (!row) throw new PermanentActionError("La corrida no nació de una solicitud de review.");
     const { path, remote } = repos.config(row.repoId);
-    if (!remote || !enabled.includes(remote.repo) || remote.account !== row.account) return;
+    if (!remote || remote.account !== row.account) return;
+    if (!enabled.includes(remote.repo) && !store.db.select({ params: runs.params }).from(runs).where(eq(runs.id, runId)).get()?.params.manual) return;
     const client = connections.githubClient(row.account);
     const current = await currentRequest(client, remote.repo, row.number);
     if (current?.requestId !== row.requestId || (row.draftId && row.draftId !== current.draft)) return;
@@ -236,5 +253,5 @@ export function createIncomingReviews({ store, connections, repos, workspaces, d
     await removeSource(repos.config(row.repoId).path, dir(runId));
     await rm(dir(runId), { recursive: true, force: true });
   }
-  return { poll, snapshot, draft, workspace, brief, cleanup };
+  return { startNow, poll, snapshot, draft, workspace, brief, cleanup };
 }

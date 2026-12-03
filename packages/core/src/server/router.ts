@@ -1,5 +1,5 @@
 import type { PrChats } from "../chats/chats";
-import { API_MAJOR, type AgentOptions, type ClientOrigin, contract, type ProjectId, type RunId, type StepRunId } from "@clanker/api";
+import { API_MAJOR, type AgentOptions, type PrRef, type ClientOrigin, contract, type ProjectId, type RunId, type StepRunId } from "@clanker/api";
 import { ORPCError, implement, withEventMeta } from "@orpc/server";
 import { githubPatForm } from "../github/pat";
 import { createReviewInbox } from "../github/review-inbox";
@@ -84,6 +84,9 @@ export interface RouterDeps {
   /** `prs.list` y `prs.refresh`: el caché del core, que avisa a los waits y a los eventos de Watch cuando un PR cambia. */
   prCache: PrCache;
   reviewInbox?: ReturnType<typeof createReviewInbox>;
+  startReview?: (ref: PrRef) => Promise<RunId>;
+  reviewDelay?: () => number;
+  setReviewDelay?: (minutes: number) => void;
   setReviewEnabled?: (remote: string, enabled: boolean) => void;
   workspaces: Pick<Workspaces, "fetch" | "fetchPr">;
   artifacts: Artifacts;
@@ -301,6 +304,17 @@ export function createRouter(deps: RouterDeps) {
       apply: os.chats.apply.handler(({ input, context }) => chatsOf().apply(input, context.origin)),
     },
     prs: {
+      startReview: os.prs.startReview.handler(({ input, context }) => {
+        requireUiOrigin(context.origin, "Inicia la review desde la app.");
+        if (!deps.startReview) throw new BadRequestError("Reviews no disponibles.");
+        return deps.startReview(input);
+      }),
+      setReviewDelay: os.prs.setReviewDelay.handler(({ input, context }) => {
+        requireUiOrigin(context.origin, "Configura la espera desde la app.");
+        if (!deps.setReviewDelay) throw new BadRequestError("Reviews no disponibles.");
+        deps.setReviewDelay(input.minutes);
+        return null;
+      }),
       setReviewEnabled: os.prs.setReviewEnabled.handler(({ input, context }) => {
         requireUiOrigin(context.origin, "La revisión automática se configura desde la app.");
         const remote = repos.get(input.repoId)?.remote;
@@ -308,7 +322,7 @@ export function createRouter(deps: RouterDeps) {
         deps.setReviewEnabled(remote, input.enabled);
         return null;
       }),
-      inbox: os.prs.inbox.handler(({ input }) => inbox.list(input.refresh)),
+      inbox: os.prs.inbox.handler(async ({ input }) => ({ ...await inbox.list(input.refresh), delayMinutes: deps.reviewDelay?.() ?? 5 })),
       get: os.prs.get.handler(({ input }) => prs.get(input)),
       list: os.prs.list.handler(({ input }) => prCache.list(input)),
       refresh: os.prs.refresh.handler(({ input }) => prCache.refresh(input)),

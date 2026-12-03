@@ -62,6 +62,14 @@ export function ReviewSettings({ repos }: { repos: Repo[] }) {
     }
   }
   return <Section id="reviews" title="Reviews automáticas" description="Elige dónde Yard revisa los PRs que te asignan y deja comentarios en borrador. También revisa solicitudes pendientes. Tú decides qué enviar en GitHub.">
+    {settings.data && <form className="flex items-end gap-2" onSubmit={async event => {
+      event.preventDefault()
+      const minutes = Number(new FormData(event.currentTarget).get("minutes"))
+      setSaving(true)
+      try { await data.setReviewDelay({ minutes }); settings.reload(); toast.success("Espera guardada para las nuevas solicitudes") }
+      catch (error) { toast.error(messageOf(error)) }
+      finally { setSaving(false) }
+    }}><label className="text-sm">Espera para nuevas solicitudes (minutos)<Input key={settings.data.delayMinutes} name="minutes" type="number" required min={0} max={10080} defaultValue={settings.data.delayMinutes ?? 5} /></label><Button disabled={saving}>Guardar espera</Button></form>}
     {settings.error && <p role="alert" className="text-sm text-destructive">{settings.error}</p>}
     {!gitRepos.length && <p className="text-sm text-muted-foreground">Agrega un repositorio de GitHub en Conexiones para activar sus reviews.</p>}
     <div className="divide-y">{gitRepos.map(repo => <label key={repo.id} className="flex cursor-pointer items-center justify-between gap-4 py-2 text-sm">

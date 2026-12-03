@@ -90,6 +90,8 @@ export function createCoreAppData(client: CoreClient): AppData {
     breakers: () => client.system.breakers(),
     retryBreaker: (scope) => client.system.retryBreaker({ scope }),
     reviewInbox: (refresh) => client.prs.inbox({ refresh }),
+    startReview: input => client.prs.startReview(input),
+    setReviewDelay: input => client.prs.setReviewDelay(input),
     setReviewEnabled: input => client.prs.setReviewEnabled(input),
     openPrs: async () => [...await client.prs.list({ state: "open" }), ...await client.prs.list({ state: "local" })],
     refreshPrs: async (refs) => {

@@ -1,5 +1,7 @@
 import { CheckCheck, CircleDashed, Clock3, ExternalLink, GitPullRequest, GitPullRequestDraft, Inbox, PencilLine, RefreshCw } from "lucide-react"
 import type { ReviewInboxRow, RunId } from "@clanker/api"
+import { toast } from "sonner"
+import { messageOf } from "@/lib/utils"
 import { useState } from "react"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { RunView, type RunTab } from "@/components/run/run-view"
@@ -25,6 +27,7 @@ const columns = "md:grid-cols-[minmax(0,1fr)_6rem_7.5rem_7rem]"
 
 export function ReviewInbox({ inbox, error, reload }: { inbox?: Awaited<ReturnType<AppData["reviewInbox"]>>; error: string | null; reload(): void }) {
   const [selected, select] = useState<ReviewInboxRow | null>(null)
+  const data = useAppData()
   const actions = useAppActions()
   const open = (row: ReviewInboxRow) => actions.openExternal(row.review === "draft" ? `${row.url}/files` : row.url)
   return <div className="mx-auto max-w-6xl space-y-5 p-4 md:p-6">
@@ -67,6 +70,10 @@ export function ReviewInbox({ inbox, error, reload }: { inbox?: Awaited<ReturnTy
                       <Pill className={tone.sky} hint="Yard espera el próximo sondeo y un cupo de mantenimiento.">Programado</Pill>
                       {row.dueAt && <span className="mt-1 block">Desde {new Date(row.dueAt).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit" })}</span>}
                     </> : "Sin corrida"}
+                    {!row.runId && (row.requested ?? row.review === "requested") && <Button variant="outline" size="sm" onClick={async () => {
+                      try { const runId = await data.startReview({ account: row.account, repo: row.repo, number: row.number }); select({ ...row, runId }) }
+                      catch (error) { toast.error(messageOf(error)) }
+                    }}>Revisar ahora</Button>}
                     {row.runId && <button onClick={() => select(row)} aria-label={`Ver corrida de ${row.repo}#${row.number}`} className="mt-1 block font-medium text-foreground underline underline-offset-2">Ver corrida</button>}</span>
                 </div>
               </ContextMenuTrigger><ContextMenuContent>{row.runId && <ContextMenuItem onSelect={() => select(row)}>Ver corrida</ContextMenuItem>}<ContextMenuItem onSelect={() => open(row)}>Abrir en GitHub</ContextMenuItem></ContextMenuContent></ContextMenu>

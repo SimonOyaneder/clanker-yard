@@ -85,12 +85,16 @@ test("dos arranques del core real: Watch retoma la espera y completa la review s
     const target = { url: core.server.url, token: core.server.token };
     await expect(createClient({ ...target, origin: "cli" }).prs.setReviewEnabled({ repoId, enabled: true })).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(config().incomingReview.repos).toEqual([]);
-    await createClient({ ...target, origin: "ui", uiKey }).prs.setReviewEnabled({ repoId, enabled: true });
-    expect(config()).toEqual({ incomingReview: { repos: [remote], references: fixtures }, linear: { clientId: "custom" } });
+    const ui = createClient({ ...target, origin: "ui", uiKey });
+    const ref = { account, repo: remote, number: 1 };
+    await expect(createClient({ ...target, origin: "cli" }).prs.startReview(ref)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await ui.prs.setReviewDelay({ minutes: 2 });
+    await ui.prs.setReviewEnabled({ repoId, enabled: true });
+    expect(config()).toEqual({ incomingReview: { repos: [remote], delayMinutes: 2, references: fixtures }, linear: { clientId: "custom" } });
     await vi.waitFor(() => expect(first).toHaveBeenCalled(), { timeout: 10_000 });
     await core.close();
     expect(written).toEqual([]);
-    vi.setSystemTime(Date.now() + 300_001);
+    vi.setSystemTime(Date.now() + 120_001);
     core = await boot();
     const client = createClient({ url: core.server.url, token: core.server.token, origin: "cli" });
     await vi.waitFor(async () => {

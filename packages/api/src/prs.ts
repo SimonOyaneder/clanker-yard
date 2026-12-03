@@ -4,6 +4,7 @@ import { SignalTone } from "./pack";
 import { RunStatus } from "./runs";
 
 export const ReviewInboxRow = z.object({
+  requested: z.boolean().optional(),
   isDraft: z.boolean(),
   account: z.string(), repo: z.string(), number: z.number(), title: z.string(), url: z.string(),
   review: z.enum(["requested", "draft", "published", "none"]),

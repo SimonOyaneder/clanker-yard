@@ -155,6 +155,8 @@ const router = os.router({
     apply: os.chats.apply.handler(() => { throw new Error("no se usa en este test"); }),
   },
   prs: {
+    startReview: os.prs.startReview.handler(() => { throw new Error(); }),
+    setReviewDelay: os.prs.setReviewDelay.handler(() => null),
     setReviewEnabled: os.prs.setReviewEnabled.handler(() => null),
     inbox: os.prs.inbox.handler(() => ({ connected: false, checkedAt: null, enabledRepos: [], rows: [] })),
     get: os.prs.get.handler(() => {

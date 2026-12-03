@@ -28,7 +28,7 @@ export const incomingTemplate: BuiltinTemplate = {
   } }) },
   flows: [FlowDef.parse({
     schema: 1, id: "incoming-review", name: "Revisar un PR asignado", internal: true,
-    trigger: { type: "manual" }, lane: "maintenance", params: {},
+    trigger: { type: "manual" }, lane: "maintenance", params: { manual: { type: "boolean", default: false } },
     start: "snapshot", limits: { maxSteps: 150, maxCostUsd: null },
     nodes: {
       snapshot: { type: "action", action: "incoming.snapshot", args: {}, on: { ok: "specialists", gone: "@done" } },
