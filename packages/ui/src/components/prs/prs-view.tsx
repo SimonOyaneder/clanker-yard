@@ -286,7 +286,7 @@ export function PrsView({ prs, unread, issueKeys, issueProjects = NO_PROJECTS, l
               <Search className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Filtrar por título, #, branch…" className="h-7 w-56 pl-7 text-xs" />
             </div>
-            {projects.length > 1 ? <VisibilityMenu name="Proyectos" title="Proyectos visibles" options={projects} hidden={hiddenProjects} onChange={setProjects} /> : null}
+            {projects.length > 1 || projects.some(({ key }) => hiddenProjects.includes(key)) ? <VisibilityMenu name="Proyectos" title="Proyectos visibles" options={projects} hidden={hiddenProjects} onChange={setProjects} /> : null}
             {repos.length > 1 ? <VisibilityMenu name="Repos" title="Repos visibles" options={repos} hidden={hiddenRepos} onChange={setRepos} /> : null}
           </div>
         </div>

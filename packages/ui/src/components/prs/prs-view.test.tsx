@@ -89,6 +89,16 @@ test("el filtro de proyectos oculta los stacks de un proyecto y recuerda la elec
   expect(JSON.parse(localStorage.getItem("clanker.prs.hiddenProjects")!)).toEqual(["prj_b"])
 })
 
+test("permite mostrar el único grupo de PRs si el filtro guardado lo oculta", async () => {
+  localStorage.setItem("clanker.prs.hiddenProjects", JSON.stringify(["sin-proyecto"]))
+  await setup()
+  expect(screen.getByText("Ningún PR calza con este filtro.")).toBeTruthy()
+  fireEvent.keyDown(screen.getByRole("button", { name: /Proyectos\s*0\/1/ }), { key: "Enter" })
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Mostrar todos" }))
+  expect(screen.getByText("Arreglar el scroll del listado de cuentas")).toBeTruthy()
+  expect(JSON.parse(localStorage.getItem("clanker.prs.hiddenProjects")!)).toEqual([])
+})
+
 test("sin proyectos conocidos no hay filtro de proyectos", async () => {
   await setup()
 
