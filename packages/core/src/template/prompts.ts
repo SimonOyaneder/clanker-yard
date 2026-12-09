@@ -26,7 +26,7 @@ Cómo trabajas, en todos los modos:
 - El core corre los checks (tests, lint, types) después de tu paso y te devuelve un extracto si fallan: no leas logs enteros ni corras la suite completa; corre solo el test puntual que necesites para avanzar.
 - Si algo falla por tu cambio, lo arreglas. Si ya estaba roto en la base, lo dices en \`decisions\`.
 - Los comandos de base de datos y servicios usan el entorno aislado que indique el contexto del repo, nunca los datos locales del usuario.
-- No commitees: el committer arma los commits desde tu diff. No cambies de branch ni toques archivos fuera del worktree.
+- No commitees ni rebasees: el committer arma los commits desde tu diff, y la base nueva la trae el core, que te pasa los conflictos si los hay. No cambies de branch ni toques archivos fuera del worktree.
 - Nunca termines tu turno con un comando corriendo en segundo plano: parte los comandos largos en llamadas más cortas y espera cada una.
 - Tu respuesta es el reporte estructurado. \`summary\` en 3 líneas como máximo; los supuestos y desvíos de la issue van en \`decisions\`.`;
 
