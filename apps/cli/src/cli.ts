@@ -1,4 +1,5 @@
 import type { CliContext, Command } from "./command";
+import { devicesList, devicesRevoke } from "./devices";
 import { events } from "./events";
 import { importLegacy } from "./import";
 import { mcp } from "./mcp";
@@ -25,6 +26,8 @@ const commands: Record<string, Command> = {
   "prs apply-local": prsApplyLocal,
   "prs publish-local": prsPublishLocal,
   "prs republish": prsRepublish,
+  "devices list": devicesList,
+  "devices revoke": devicesRevoke,
   mcp,
 };
 

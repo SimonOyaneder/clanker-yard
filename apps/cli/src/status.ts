@@ -12,5 +12,6 @@ export const status: Command = {
     ctx.write(`Core ${health.coreVersion} corriendo (pid ${info.pid}, api ${health.apiMajor}, esquema ${health.schemaVersion})`);
     ctx.write(`Datos: ${info.dataDir}`);
     ctx.write(`Corridas activas: ${health.activeRuns}`);
+    if (info.publicUrl) ctx.write(`Modo servidor: ${info.publicUrl}`);
   },
 };
