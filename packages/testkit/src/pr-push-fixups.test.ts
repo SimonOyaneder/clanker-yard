@@ -144,6 +144,17 @@ async function commitAndPush(content: string, message: string) {
   await workspaces.push(args().ws);
 }
 
+/** Lo que una persona pushea a la branch del PR desde su computador mientras la corrida trabaja; devuelve la punta nueva. */
+function pushFromLaptop(path: string, content: string, message: string): string {
+  const clone = join(dataDir, `laptop-${newId("run")}`);
+  repo.git("clone", "--quiet", "--branch", BRANCH, repo.remoteDir!, clone);
+  writeFileSync(join(clone, path), content);
+  repo.git("-C", clone, "add", path);
+  repo.git("-C", clone, "commit", "--quiet", "--message", message, "--message", "Arreglo de la revisión hecho a mano.");
+  repo.git("-C", clone, "push", "--quiet", "origin", BRANCH);
+  return remoteSha();
+}
+
 type Route = { commits: { message: string; hunks: string[]; into?: string }[] };
 
 function args(overrides: { items?: { id: string; path?: string; line?: number }[]; route?: Route } = {}) {
@@ -213,7 +224,7 @@ describe("pr.pushFixups", () => {
     expect(inCommit(newBottom)).toContain("+bottom fixed");
     expect(result).toEqual({
       outcome: "ok",
-      output: { byItem: { b1: newTop, b2: newBottom, ci: remoteSha() }, head: remoteSha(), from: bottom, to: remoteSha() },
+      output: { byItem: { b1: newTop, b2: newBottom, ci: remoteSha() }, head: remoteSha(), from: bottom, to: remoteSha(), remoteAdvanced: null },
     });
     expect(local("status", "--porcelain")).toBe("");
   });
@@ -334,7 +345,7 @@ describe("pr.pushFixups", () => {
     expect(remote("merge-base", "--is-ancestor", before, remoteSha())).toBe("");
     expect(remoteSha()).toBe(local("rev-parse", "HEAD"));
     expect(inCommit(fixup)).toContain("+top fixed");
-    expect(result).toEqual({ outcome: "ok", output: { byItem: { b1: fixup }, head: remoteSha(), from: before, to: remoteSha() } });
+    expect(result).toEqual({ outcome: "ok", output: { byItem: { b1: fixup }, head: remoteSha(), from: before, to: remoteSha(), remoteAdvanced: null } });
   });
 
   test("un fixup! de un PR con council se vuelve a atar al commit original, no al fixup", async () => {
@@ -447,7 +458,7 @@ describe("pr.pushFixups", () => {
 
     const result = await pushFixups.run(args({ items: [{ id: "x", path: "c.txt", line: 2 }] }), durableCtx());
 
-    expect(result).toEqual({ outcome: "ok", output: { byItem: { x: head }, head, from: head, to: head } });
+    expect(result).toEqual({ outcome: "ok", output: { byItem: { x: head }, head, from: head, to: head, remoteAdvanced: null } });
     expect(remoteSha()).toBe(head);
   });
 
@@ -464,13 +475,99 @@ describe("pr.pushFixups", () => {
     expect(inCommit(shaOf("feat: bottom"))).toContain("+bottom fixed too");
   });
 
-  test("si alguien más pusheó la branch, no se reintenta y los fixups quedan locales", async () => {
+  test("si alguien reescribió la branch en el remoto, no se reintenta y los fixups quedan locales", async () => {
     write("c.txt", fixed());
     remote("update-ref", `refs/heads/${BRANCH}`, lease.baseSha);
 
-    await expect(pushFixups.run(args(), durableCtx())).rejects.toThrow(PermanentActionError);
+    const run = pushFixups.run(args(), durableCtx());
+    await expect(run).rejects.toThrow(PermanentActionError);
+    await expect(run).rejects.toThrow(/reescribió cla-56 en el remoto/);
 
     expect(remoteSha()).toBe(lease.baseSha);
+  });
+
+  test("si alguien avanzó la branch mientras la corrida trabajaba, el arreglo queda en sus commits y lo ajeno se conserva", async () => {
+    const pushed = remoteSha();
+    const laptop = pushFromLaptop("a.txt", "a desde el computador\n", "fix: tweak a from the laptop");
+    write("c.txt", fixed());
+
+    const result = await pushFixups.run(
+      args({ items: [{ id: "b1", path: "c.txt", line: 2 }, { id: "b2", path: "c.txt", line: 28 }] }),
+      durableCtx(),
+    );
+
+    expect(subjects(remoteSha())).toEqual(["feat: top", "feat: bottom", "fix: tweak a from the laptop"]);
+    expect(remoteSha()).toBe(local("rev-parse", "HEAD"));
+    expect(remote("show", `refs/heads/${BRANCH}:a.txt`)).toBe("a desde el computador");
+    expect(remote("show", `refs/heads/${BRANCH}:c.txt`)).toBe(fixed().trimEnd());
+    expect(inCommit(shaOf("feat: top"))).toContain("+top fixed");
+    expect(local("log", "-1", "--format=%an", shaOf("fix: tweak a from the laptop"))).toBe("Clanker Test");
+    expect(result).toEqual({
+      outcome: "ok",
+      output: {
+        byItem: { b1: shaOf("feat: top"), b2: shaOf("feat: bottom") },
+        head: remoteSha(),
+        from: pushed,
+        to: remoteSha(),
+        remoteAdvanced: { from: pushed, to: laptop },
+      },
+    });
+  });
+
+  test("con council, el arreglo sale como fixup! encima de lo ajeno y el push no fuerza", async () => {
+    github.pr(1).councilThread("el nombre no calza");
+    const laptop = pushFromLaptop("a.txt", "a desde el computador\n", "fix: tweak a from the laptop");
+    write("c.txt", fixed());
+
+    const result = await pushFixups.run(args({ items: [{ id: "b1", path: "c.txt", line: 2 }] }), durableCtx());
+
+    expect(subjects(remoteSha())).toEqual(["feat: top", "feat: bottom", "fix: tweak a from the laptop", "fixup! feat: top", "fixup! feat: bottom"]);
+    expect(remote("merge-base", "--is-ancestor", laptop, remoteSha())).toBe("");
+    // byItem apunta al fixup! ya reaplicado encima de lo ajeno, no al que se commiteó antes.
+    expect(result).toMatchObject({ outcome: "ok", output: { byItem: { b1: shaOf("fixup! feat: top") }, remoteAdvanced: { to: laptop } } });
+    expect(inCommit(shaOf("fixup! feat: top"))).toContain("+top fixed");
+  });
+
+  test("si lo ajeno choca con el arreglo, falla sin tocar el remoto y el arreglo queda en commits locales", async () => {
+    const laptop = pushFromLaptop(
+      "c.txt",
+      file(lines(30)).replace("l2\n", "top from laptop\n").replace("l28\n", "bottom\n"),
+      "fix: top from the laptop",
+    );
+    write("c.txt", fixed());
+
+    const run = pushFixups.run(args(), durableCtx());
+    await expect(run).rejects.toThrow(PermanentActionError);
+    await expect(run).rejects.toThrow(/choca con esos cambios en c\.txt/);
+
+    expect(remoteSha()).toBe(laptop);
+    expect(subjects("HEAD")).toEqual(["feat: top", "feat: bottom", "fixup! feat: top", "fixup! feat: bottom"]);
+    expect(local("status", "--porcelain")).toBe("");
+  });
+
+  test("un corte después de traer lo ajeno: el reintento lo conserva una sola vez", async () => {
+    pushFromLaptop("a.txt", "a desde el computador\n", "fix: tweak a from the laptop");
+    write("c.txt", fixed());
+    const input = args();
+    const ctx = durableCtx("catch-up");
+    await expect(pushFixups.run(input, ctx)).rejects.toThrow("corte después de catch-up");
+
+    const result = await pushFixups.run(input, ctx);
+
+    expect(result.outcome).toBe("ok");
+    expect(subjects(remoteSha())).toEqual(["feat: top", "feat: bottom", "fix: tweak a from the laptop"]);
+    expect(remote("show", `refs/heads/${BRANCH}:c.txt`)).toBe(fixed().trimEnd());
+  });
+
+  test("catchUp con la branch ya encima de lo ajeno (un corte antes de guardar la fila) solo adopta la punta", async () => {
+    const pushed = remoteSha();
+    const laptop = pushFromLaptop("a.txt", "a desde el computador\n", "fix: tweak a from the laptop");
+    local("fetch", "--quiet", repo.remoteDir!, BRANCH);
+    local("reset", "--quiet", "--hard", "FETCH_HEAD");
+
+    expect(await workspaces.catchUp(args().ws)).toEqual({ outcome: "advanced", from: pushed, to: laptop, rewritten: {} });
+    expect(await workspaces.push(args().ws)).toBe("ok");
+    expect(remoteSha()).toBe(laptop);
   });
 
   test.each(["commit", "before:push", "push"])("un corte en %s: el reintento deja el remoto con el arreglo una sola vez", async (stage) => {
@@ -548,7 +645,7 @@ describe("pr.pushFixups con un PR local", () => {
     expect(inCommit(shaOf("feat: bottom"))).not.toContain("top fixed");
     expect(result).toEqual({
       outcome: "ok",
-      output: { byItem: { b1: newTop, ci: head }, head, from, to: head },
+      output: { byItem: { b1: newTop, ci: head }, head, from, to: head, remoteAdvanced: null },
     });
     expect(store.db.$client.prepare("SELECT state, head_sha, head_changed_at FROM pull_requests").get()).toEqual({
       state: "local", head_sha: head, head_changed_at: expect.any(Number),
@@ -578,7 +675,7 @@ describe("pr.pushFixups con un PR local", () => {
     const target = shaOf(destination === "into" ? "feat: top" : "feat: add nuevo");
     expect(subjects("HEAD")).toEqual(["feat: top", "feat: bottom", ...(destination === "into" ? [] : ["feat: add nuevo"])]);
     expect(inCommit(target)).toContain("+algo nuevo");
-    expect(result).toEqual({ outcome: "ok", output: { byItem: { nuevo: target }, head, from, to: head } });
+    expect(result).toEqual({ outcome: "ok", output: { byItem: { nuevo: target }, head, from, to: head, remoteAdvanced: null } });
     expect(store.db.$client.prepare("SELECT head_sha FROM pull_requests").get()).toEqual({ head_sha: head });
   });
 
@@ -587,7 +684,7 @@ describe("pr.pushFixups con un PR local", () => {
 
     const result = await pushFixups.run(args({ items: [{ id: "ci" }] }), durableCtx());
 
-    expect(result).toEqual({ outcome: "ok", output: { byItem: { ci: head }, head, from: head, to: head } });
+    expect(result).toEqual({ outcome: "ok", output: { byItem: { ci: head }, head, from: head, to: head, remoteAdvanced: null } });
     expect(subjects("HEAD")).toEqual(["feat: top", "feat: bottom"]);
     expect(store.db.$client.prepare("SELECT head_sha FROM pull_requests").get()).toEqual({ head_sha: head });
   });
@@ -602,7 +699,7 @@ describe("pr.pushFixups con un PR local", () => {
     const result = await pushFixups.run(input, ctx);
 
     const head = local("rev-parse", "HEAD");
-    expect(result).toEqual({ outcome: "ok", output: { byItem: { b1: shaOf("feat: top") }, head, from, to: head } });
+    expect(result).toEqual({ outcome: "ok", output: { byItem: { b1: shaOf("feat: top") }, head, from, to: head, remoteAdvanced: null } });
     expect(await pushFixups.run(input, ctx)).toEqual(result);
     expect(subjects("HEAD")).toEqual(["feat: top", "feat: bottom"]);
     expect(local("show", "HEAD:c.txt")).toBe(fixed().trimEnd());

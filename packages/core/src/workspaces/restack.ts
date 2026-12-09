@@ -10,14 +10,15 @@ import { excerpt } from "./exec";
 export type Git = (args: string[], env?: Record<string, string>, input?: string) => Promise<string>;
 
 /**
- * - `ok`: `head` es la punta nueva, `commits` los commits propios aplicados sobre `onto`.
+ * - `ok`: `head` es la punta nueva, `commits` los commits propios aplicados sobre `onto` y `rewritten` el sha
+ *   nuevo de cada uno (sha viejo → sha nuevo).
  * - `conflict`: `applying` no aplica limpio sobre la base nueva (`conflicts` son los archivos) o su
  *   patch-id cambió al aplicarse (`conflicts` vacío): el cambio que quedaría no es el que se escribió.
  * - `foreign-merge`: `merge` es un merge de una branch que no es de la base ni de lo que esta contiene.
  * - `empty`: no quedan commits propios.
  */
 export type RestackPlan =
-  | { status: "ok"; head: string; commits: number }
+  | { status: "ok"; head: string; commits: number; rewritten: Record<string, string> }
   | { status: "conflict"; applying: string; conflicts: string[]; failures: string }
   | { status: "foreign-merge"; merge: string; failures: string }
   | { status: "empty" };
@@ -49,6 +50,7 @@ export async function planRestack(git: Git, { onto, from, committer }: { onto: s
   if (own.length === 0) return { status: "empty" };
 
   let tip = onto;
+  const rewritten: Record<string, string> = {};
   for (const commit of own) {
     const merged = await cherryPickTree(git, tip, commit);
     if (!merged.ok) return { status: "conflict", applying: commit, conflicts: merged.conflicts, failures: merged.failures };
@@ -61,8 +63,9 @@ export async function planRestack(git: Git, { onto, from, committer }: { onto: s
         failures: `${commit.slice(0, 9)} cambió al aplicarse sobre la base nueva (otro patch-id): la base ya trae parte de ese cambio o lo altera.`,
       };
     }
+    rewritten[commit] = tip;
   }
-  return { status: "ok", head: tip, commits: own.length };
+  return { status: "ok", head: tip, commits: own.length, rewritten };
 }
 
 /** `merge-base --is-ancestor` con el `Git` de un worktree (`isAncestor` de `git/git.ts` es el mismo con una ruta). */

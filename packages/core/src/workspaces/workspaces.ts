@@ -176,6 +176,16 @@ export interface Workspaces {
    * `remote_sha` no es ancestro de `HEAD` lanza sin pushear.
    */
   push(lease: WorkspaceRef, opts?: { council?: boolean; expectedHead?: string }): Promise<PushOutcome>;
+  /**
+   * Antes de pushear lo de una corrida: si alguien más pusheó a la branch desde lo último que pusheó el core
+   * (por ejemplo, una persona desde su computador), trae el remoto y vuelve a aplicar encima de esa punta los
+   * commits propios del worktree (`remote_sha..HEAD`, con la mecánica de `restack`: sin tocar el worktree hasta
+   * que todos aplican y con el mismo patch-id), y adopta esa punta como `remote_sha`. Así el push que sigue
+   * conserva lo ajeno en vez de chocar con el lease. No pushea. Precondiciones, o lanza `RebaseError`: árbol
+   * limpio, sin un rebase en curso y `HEAD` desciende del `remote_sha`. Un corte entre mover la branch y guardar
+   * la fila se completa al reintentar sin volver a aplicar nada. Un 401 lanza `githubUnauthorized`.
+   */
+  catchUp(lease: WorkspaceRef): Promise<CatchUpResult>;
   /** Trae las branches del remoto a `refs/remotes/origin/*` con el mismo mecanismo que `push`. */
   fetch(repo: RepoId): Promise<FetchOutcome>;
   fetchPr(repo: RepoId, number: number): Promise<FetchOutcome>;
@@ -317,6 +327,22 @@ export type RestackResult =
   | { outcome: "foreign-merge"; merge: string; failures: string }
   | { outcome: "empty" }
   | { outcome: Exclude<PushOutcome, "ok"> };
+
+/**
+ * Lo que dejó `catchUp`. `from` y `to` son la punta del remoto que el core conocía y la que encontró.
+ * - `same`: el remoto sigue donde el core lo dejó, o la branch no está publicada: no hubo nada que hacer.
+ * - `advanced`: alguien avanzó la branch; los commits propios del worktree quedaron encima de `to` y
+ *   `rewritten` dice el sha nuevo de cada uno (vacío si no había, o si ya estaban encima de un intento anterior).
+ * - `rewritten`: la punta del remoto ya no desciende de la que el core pusheó (un force push o un rebase).
+ * - `conflict`: `applying` no aplica limpio sobre `to` (`conflicts` son los archivos; vacío si el cambio
+ *   quedaría distinto) o la branch trae un merge que no se sabe reaplicar.
+ * Con `rewritten` y `conflict` el worktree y la fila quedan como estaban.
+ */
+export type CatchUpResult =
+  | { outcome: "same" }
+  | { outcome: "advanced"; from: string; to: string; rewritten: Record<string, string> }
+  | { outcome: "rewritten"; from: string; to: string }
+  | { outcome: "conflict"; from: string; to: string; applying: string; conflicts: string[]; failures: string };
 
 export interface CombineRequest {
   repo: RepoId;
@@ -793,6 +819,68 @@ export function createWorkspaces(opts: WorkspacesOptions): Workspaces {
       );
     }
     return pushSha(lease, row, sha);
+  }
+
+  async function catchUp(lease: WorkspaceRef): Promise<CatchUpResult> {
+    validate(lease);
+    const row = rowOf(lease);
+    const cfg = repoConfig(row.repoId);
+    const pushed = row.remoteSha;
+    if (!cfg.remote || pushed === null) return { outcome: "same" };
+    if ((await fetchRepo(row.repoId)) === "unauthorized") throw githubUnauthorized(cfg.remote.account, `traer ${row.branch}`);
+    const tip = await tryGit(cfg.path, ["rev-parse", "--verify", "--quiet", `refs/remotes/${REMOTE}/${row.branch}`]);
+    // Sin la branch en el remoto (el PR se cerró y la borraron) no hay nada que conservar: el push lo dirá.
+    if (tip === undefined || tip === pushed) return { outcome: "same" };
+    if (!(await isAncestor(lease.path, pushed, tip))) return { outcome: "rewritten", from: pushed, to: tip };
+
+    const inWorktree = (...args: string[]) => gitIn(lease, ...args);
+    const head = await inWorktree("rev-parse", "HEAD");
+    const adopt = (newHead: string) => {
+      const saved = store.tx(({ db }) =>
+        db
+          .update(workspaces)
+          .set({ headSha: newHead, remoteSha: tip })
+          .where(and(eq(workspaces.id, row.id), eq(workspaces.fencingToken, lease.fencingToken)))
+          .returning({ id: workspaces.id })
+          .get(),
+      );
+      if (!saved) throw new StaleLeaseError(`El lease de ${row.branch} se perdió mientras se traía lo que otro pusheó.`);
+    };
+    // Ya encima de la punta ajena: un intento anterior movió la branch y se cortó antes de guardar la fila.
+    if (await isAncestor(lease.path, tip, head)) {
+      adopt(head);
+      return { outcome: "advanced", from: pushed, to: tip, rewritten: {} };
+    }
+    if (await rebaseInProgress(inWorktree)) throw new RebaseError(`${row.branch} tiene un rebase en curso: termínalo o abórtalo antes de traer lo que otro pusheó.`);
+    if ((await inWorktree("status", "--porcelain")) !== "") {
+      throw new RebaseError(`${row.branch} tiene cambios sin commitear: commitéalos antes de traer lo que otro pusheó.`);
+    }
+    if (!(await isAncestor(lease.path, pushed, head))) {
+      throw new RebaseError(
+        `HEAD de ${row.branch} (${head.slice(0, 9)}) no sale de lo último que se pusheó (${pushed.slice(0, 9)}): no se sabe qué commits son de la corrida.`,
+      );
+    }
+
+    const plan = await planRestack((args, env, input) => git(lease.path, args, env, input), {
+      onto: tip,
+      from: pushed,
+      committer: committerEnv(await identityOf(row.repoId)),
+    });
+    switch (plan.status) {
+      case "conflict":
+        return { outcome: "conflict", from: pushed, to: tip, applying: plan.applying, conflicts: plan.conflicts, failures: plan.failures };
+      case "foreign-merge":
+        return { outcome: "conflict", from: pushed, to: tip, applying: plan.merge, conflicts: [], failures: plan.failures };
+      case "empty":
+        await inWorktree("reset", "--quiet", "--hard", tip);
+        adopt(tip);
+        return { outcome: "advanced", from: pushed, to: tip, rewritten: {} };
+      case "ok":
+        // Primero la branch y luego la fila: un corte entre los dos se reintenta por el camino de "ya encima".
+        await inWorktree("reset", "--quiet", "--hard", plan.head);
+        adopt(plan.head);
+        return { outcome: "advanced", from: pushed, to: tip, rewritten: plan.rewritten };
+    }
   }
 
   /** Pushea `sha` a la branch del workspace con lease contra su `remote_sha` y guarda el nuevo (más `extra`). */
@@ -1453,6 +1541,7 @@ export function createWorkspaces(opts: WorkspacesOptions): Workspaces {
     dissolveBase,
     restackCombined,
     push,
+    catchUp,
     recover,
     extendLeases,
     fetch: fetchRepo,

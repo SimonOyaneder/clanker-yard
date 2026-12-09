@@ -82,13 +82,17 @@ type Planned = CommitPlan | { route: { unrouted: string[]; commits: { sha: strin
  *   modo route y vuelve a esta acción con su reporte en `route`: los hunks con `into` se suman a los `fixup!`
  *   de ese commit y el resto se vuelven commits nuevos encima. Si algo
  *   falla, la branch vuelve a donde estaba (el worktree no se toca).
+ * - `catch-up`: si alguien más pusheó a la branch mientras la corrida trabajaba (una persona desde su computador),
+ *   los commits de la corrida se vuelven a aplicar encima de esa punta (`workspaces.catchUp`) y el squash y el push
+ *   la conservan. Si chocan, o la branch se reescribió, falla sin tocar nada (`PermanentActionError`).
  * - `push`: `preparePush` y `workspaces.push` con lease (o sin forzar, con council); en un PR local, sin council,
  *   guarda la punta en la fila sin push.
  *
  * Los commits que el agente haya hecho por su cuenta y no cuadren con el worktree vuelven a ser cambios
  * sin commitear (`reset --mixed`), así que pasan por el mismo ruteo que cualquier otro cambio.
  *
- * Outcomes: `ok` (output `byItem`, id → sha final, `head`, `from` inicial y `to` final) y `route`.
+ * Outcomes: `ok` (output `byItem`, id → sha final, `head`, `from` inicial, `to` final y `remoteAdvanced`, `{ from, to }`
+ * del remoto si otro pusheó, o `null`) y `route`.
  */
 export function prPushFixupsAction(deps: PrPushFixupsDeps): ActionDef<typeof PushFixupsArgs> {
   const { store, workspaces } = deps;
@@ -117,7 +121,9 @@ export function prPushFixupsAction(deps: PrPushFixupsDeps): ActionDef<typeof Pus
 
     const planned = await ctx.once("plan", () => planCommits(args, { knownSha, base }));
     if ("route" in planned) return { outcome: "route", output: planned.route };
-    const { made } = await ctx.once("commit", async () => ({ made: await commit(ws, planned) }));
+    const { made: committed } = await ctx.once("commit", async () => ({ made: await commit(ws, planned) }));
+    const caught = await ctx.once("catch-up", () => catchUp(ws, published !== undefined));
+    const made = committed.map((m) => ({ ...m, sha: caught.rewritten[m.sha] ?? m.sha, lands: caught.rewritten[m.lands] ?? m.lands }));
     const before = await ctx.once("before-squash", async () =>
       (await branchCommits(workspaces, ws, base)).filter((c) => !c.subject.startsWith(FIXUP_PREFIX)),
     );
@@ -151,7 +157,37 @@ export function prPushFixupsAction(deps: PrPushFixupsDeps): ActionDef<typeof Pus
       );
       byItem[id] = hit === undefined ? pushed.head : council ? hit.sha : (pushed.rewritten[hit.lands] ?? pushed.head);
     }
-    return { outcome: "ok", output: { byItem, head: pushed.head, from, to: pushed.head } };
+    return { outcome: "ok", output: { byItem, head: pushed.head, from, to: pushed.head, remoteAdvanced: caught.advanced } };
+  }
+
+  /**
+   * Si alguien pusheó a la branch del PR mientras la corrida trabajaba, deja los commits de la corrida encima
+   * (`workspaces.catchUp`) para que el squash y el push conserven lo ajeno. Un PR local no tiene remoto.
+   */
+  async function catchUp(
+    ws: WorkspaceRef,
+    published: boolean,
+  ): Promise<{ rewritten: Record<string, string>; advanced: { from: string; to: string } | null }> {
+    if (!published) return { rewritten: {}, advanced: null };
+    const result = await workspaces.catchUp(ws);
+    switch (result.outcome) {
+      case "same":
+        return { rewritten: {}, advanced: null };
+      case "advanced":
+        return { rewritten: result.rewritten, advanced: { from: result.from, to: result.to } };
+      case "rewritten":
+        throw new PermanentActionError(
+          `Alguien reescribió ${ws.branch} en el remoto (${result.from.slice(0, 9)} -> ${result.to.slice(0, 9)}) mientras la corrida ` +
+            "trabajaba: sus arreglos quedaron como commits locales en el servidor. Junta las dos versiones a mano.",
+        );
+      case "conflict":
+        throw new PermanentActionError(
+          `${ws.branch} avanzó en el remoto (${result.from.slice(0, 9)} -> ${result.to.slice(0, 9)}) mientras la corrida trabajaba y ` +
+            `${result.applying.slice(0, 9)} choca con esos cambios` +
+            (result.conflicts.length > 0 ? ` en ${result.conflicts.join(", ")}` : "") +
+            `: ${result.failures} Junta las dos versiones a mano.`,
+        );
+    }
   }
 
   async function planCommits(

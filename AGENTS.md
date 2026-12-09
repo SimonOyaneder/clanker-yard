@@ -284,6 +284,7 @@ La pausa de mantenimiento es por proyecto (`projects.maintenance_paused`), indep
 - Con `council: true` no hay squash y `workspaces.push` nunca fuerza: si el `remote_sha` no es ancestro de `HEAD` lanza sin pushear.
 - `routeHunks` (`commits/route.ts`) manda cada hunk al commit dueño de las líneas que quita o cambia (`git blame`; con varios dueños, el más nuevo). Un commit posterior que borró una línea pegada no se ve en el blame: ese `fixup!` choca y deja `squash-failed`.
 - Los ids de `unrouted` de `pr.pushFixups` son del diff de `HEAD` contra el worktree, no los de `hunks.json` del brief.
+- Si alguien pusheó a la branch del PR mientras la corrida trabajaba (una persona desde su computador, con el core en un servidor), `pr.pushFixups` no choca con el lease: `workspaces.catchUp` reaplica los commits de la corrida encima de esa punta (la mecánica del restack) antes del squash. Un choque o una branch reescrita fallan sin tocar nada.
 - El motor deja `null` el ref de un nodo que no corrió (el primer `fixups` de `pr-feedback` no tiene `$route`), así que los args que leen un nodo opcional aceptan `null` como ninguno.
 - Se prueban en `packages/testkit/src/` (`commits`, `prepare-push`, `pr-push-fixups` y, el guard de council del push, `git-remote`), con repos git reales.
 
