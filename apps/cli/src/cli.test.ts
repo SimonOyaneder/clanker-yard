@@ -13,6 +13,7 @@ const project = ClankerProject.parse({
   id: projectId,
   slug: "demo",
   name: "Demo",
+  kind: "tracker",
   tracker: "local",
   trackerRef: projectId,
   trackerAccount: null,

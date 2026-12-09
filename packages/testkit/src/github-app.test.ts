@@ -155,15 +155,18 @@ describe("publicar con el token de la GitHub App", () => {
   test("con el token a punto de vencer se refresca antes de publicar y el push y el PR salen con el nuevo", async () => {
     const first = oauth.latest();
     clock += 8 * HOUR_MS;
+    // El fetch del worktree (beforeEach) ya usó el token anterior cuando aún valía: aquí cuenta solo lo de publicar.
+    const before = gitServer.authorizations.length;
 
     await publish.run(publishArgs(), ctx());
+    const used = gitServer.authorizations.slice(before);
 
     const { accessToken, refreshToken } = oauth.latest();
     expect(accessToken).not.toBe(first.accessToken);
     expect(refreshToken).not.toBe(first.refreshToken);
     expect(oauth.requests.filter((r) => r.form.grant_type === "refresh_token")).toHaveLength(1);
-    expect(gitServer.authorizations).toContain(basic(accessToken));
-    expect(gitServer.authorizations).not.toContain(basic(first.accessToken));
+    expect(used).toContain(basic(accessToken));
+    expect(used).not.toContain(basic(first.accessToken));
     expect(github.pulls()).toHaveLength(1);
     expect(github.requests.filter((r) => r.path === `/repos/${REPO}/pulls`).every((r) => r.authorization === `bearer ${accessToken}`)).toBe(true);
     expect(connections.list()).toMatchObject([{ account: ACCOUNT, status: "active" }]);

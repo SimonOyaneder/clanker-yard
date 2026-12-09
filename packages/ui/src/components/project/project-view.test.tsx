@@ -140,10 +140,10 @@ test("un proyecto con el id de su proyecto de Linear no pide elegirlo", async ()
 })
 
 test("un inbox vacío no pide elegir un proyecto de Linear: dice cómo mandarle una issue y abre el diálogo", async () => {
-  const { actions } = await setup({ project: { kind: "inbox", trackerRef: "inbox:fintoc", trackerAccount: "fintoc" } })
+  const { actions } = await setup({ project: { kind: "inbox", trackerRef: "inbox:acme", trackerAccount: "acme" } })
 
   expect(screen.queryByRole("button", { name: "Elegir el proyecto de Linear" })).toBeNull()
-  expect(screen.getByText("inbox · fintoc")).toBeTruthy()
+  expect(screen.getByText("inbox · acme")).toBeTruthy()
   expect(screen.getByText(/El inbox está vacío\. Manda una issue de Linear con ⇧⌘N/)).toBeTruthy()
   fireEvent.click(screen.getByRole("button", { name: "Mandar issue" }))
   expect(actions.openSendToInbox).toHaveBeenCalledOnce()
