@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# Compila un tar del repo como el usuario clanker y lo deja corriendo en lugar del core actual (docs/server.md).
+# Uso: sudo clanker-deploy <archivo.tar> [commit]
+# Lo llaman deploy.sh (desde el Mac) y clanker-update (desde GitHub). Guarda el commit en /var/lib/clanker/deployed
+# para que clanker-update sepa qué corre. Si el core nuevo no queda sano, vuelve a la versión y la base de antes.
+set -euo pipefail
+
+USER_NAME=${CLANKER_USER:-clanker}
+HOME_DIR=$(getent passwd "$USER_NAME" | cut -d: -f6)
+DATA_DIR=$HOME_DIR/.local/share/clanker-yard
+STATE_DIR=${CLANKER_STATE_DIR:-/var/lib/clanker}
+tar_file=${1:?Uso: sudo clanker-deploy <archivo.tar> [commit]}
+sha=${2:-}
+app=$HOME_DIR/app
+new=$HOME_DIR/app.new
+old=$HOME_DIR/app.old
+old_db=$HOME_DIR/app.old-db
+
+[ "$(id -u)" -eq 0 ] || { echo "Corre con sudo"; exit 1; }
+# Un deploy a mano y uno de clanker-update no se pisan: el segundo espera.
+exec 8>/run/clanker-deploy.lock
+flock 8
+
+chmod 644 "$tar_file"
+sudo -u "$USER_NAME" -H env TAR="$tar_file" NEW="$new" bash -euo pipefail -c '
+  export PATH=/opt/node/bin:$PATH
+  rm -rf "$NEW" && mkdir -p "$NEW" && tar -xf "$TAR" -C "$NEW"
+  cd "$NEW"
+  npm ci --no-audit --no-fund
+  npm run build -w @clanker/core
+  npm run build -w @clanker/cli
+'
+rm -f "$tar_file"
+
+# Sano: el servicio corre y el core escribió su core.json, que solo existe con la API ya abierta. Se mira dos veces
+# con 5 s de distancia para no dar por sano un core que se cae apenas arranca.
+healthy() {
+  local pid
+  pid=$(systemctl show -p MainPID --value clanker-core)
+  [ "$pid" != 0 ] && [ "$(jq -r .pid "$DATA_DIR/core.json" 2>/dev/null)" = "$pid" ]
+}
+wait_healthy() {
+  for _ in $(seq 60); do
+    if healthy; then
+      sleep 5
+      healthy && return 0
+    fi
+    sleep 2
+  done
+  return 1
+}
+
+systemctl stop clanker-core || true
+rm -rf "$old" "$old_db"
+[ -d "$app" ] && mv "$app" "$old"
+# El core migra la base al arrancar: la copia de antes (sin WAL pendiente tras un apagado limpio) permite volver.
+install -d -m 700 -o "$USER_NAME" -g "$USER_NAME" "$old_db"
+cp -a "$DATA_DIR"/clanker.db* "$old_db"/ 2>/dev/null || true
+mv "$new" "$app"
+systemctl start clanker-core
+
+if wait_healthy; then
+  mkdir -p "$STATE_DIR"
+  if [ -n "$sha" ]; then echo "$sha" > "$STATE_DIR/deployed"; else rm -f "$STATE_DIR/deployed"; fi
+  systemctl --no-pager --lines=5 status clanker-core
+  exit 0
+fi
+
+echo "El core nuevo no quedó sano: vuelvo a la versión anterior. Sus últimos logs:" >&2
+journalctl -u clanker-core -n 30 --no-pager >&2 || true
+systemctl stop clanker-core || true
+if [ -d "$old" ]; then
+  rm -rf "$HOME_DIR/app.failed"
+  mv "$app" "$HOME_DIR/app.failed"
+  mv "$old" "$app"
+  rm -f "$DATA_DIR"/clanker.db "$DATA_DIR"/clanker.db-wal "$DATA_DIR"/clanker.db-shm
+  cp -a "$old_db"/. "$DATA_DIR"/
+fi
+systemctl start clanker-core
+exit 1

@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# Actualiza el core del servidor desde una branch del repo en GitHub (docs/server.md, "Actualizar solo").
+# Lo corre clanker-update.timer como root. Uso a mano: sudo clanker-update [--force]
+#
+# Lee /etc/clanker/update.conf (lo escribe install-updater.sh):
+#   REPO=https://github.com/<owner>/<repo>.git   el repo público, sin credenciales
+#   BRANCH=main
+#   MAX_WAIT_HOURS=6                             cuánto esperar a que terminen las corridas antes de actualizar igual
+#
+# Solo avanza: despliega la punta de la branch si la versión que corre (/var/lib/clanker/deployed) está en su historia.
+# Una versión subida a mano que no está en GitHub, o una branch reescrita, se dejan como están. --force despliega la
+# punta igual y sin esperar a que terminen las corridas.
+set -euo pipefail
+
+CONF=${CLANKER_UPDATE_CONF:-/etc/clanker/update.conf}
+STATE=${CLANKER_STATE_DIR:-/var/lib/clanker}
+DEPLOY=${CLANKER_DEPLOY:-/usr/local/sbin/clanker-deploy}
+DATA_DIR=${CLANKER_DATA_DIR:-/home/clanker/.local/share/clanker-yard}
+force=false
+[ "${1:-}" = --force ] && force=true
+
+[ -f "$CONF" ] || { echo "Sin $CONF: la actualización automática está apagada"; exit 0; }
+REPO=
+BRANCH=main
+MAX_WAIT_HOURS=6
+# shellcheck source=/dev/null
+. "$CONF"
+[ -n "$REPO" ] || { echo "Falta REPO en $CONF"; exit 1; }
+
+mkdir -p "$STATE"
+if command -v flock >/dev/null; then
+  exec 9>"$STATE/update.lock"
+  flock -n 9 || exit 0
+fi
+
+# Corridas raíz activas según el core (dev + mantenimiento). Sin core vivo es 0; si no contesta, falla.
+active_runs() {
+  local info=$DATA_DIR/core.json pid port token
+  [ -f "$info" ] || { echo 0; return 0; }
+  pid=$(jq -r .pid "$info")
+  kill -0 "$pid" 2>/dev/null || { echo 0; return 0; }
+  port=$(jq -r .port "$info")
+  token=$(jq -r .token "$info")
+  # El token va por stdin y no en los argumentos, que cualquier usuario de la máquina ve con ps.
+  printf 'authorization: Bearer %s\n' "$token" |
+    curl -fsS -m 10 -X POST "http://127.0.0.1:$port/mcp" -H @- \
+      -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' \
+      -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_lanes","arguments":{}}}' |
+    sed -n 's/^data: //p' |
+    jq -er '.result.content[0].text | fromjson | .dev.active + .maintenance.active'
+}
+
+src=$STATE/src.git
+[ -d "$src" ] || git init -q --bare "$src"
+GIT_TERMINAL_PROMPT=0 git -C "$src" -c credential.helper= fetch -q --no-tags "$REPO" "+refs/heads/$BRANCH:refs/remotes/upstream"
+tip=$(git -C "$src" rev-parse refs/remotes/upstream)
+short=${tip:0:7}
+cur=$(cat "$STATE/deployed" 2>/dev/null || true)
+
+if [ "$tip" = "$cur" ]; then
+  rm -f "$STATE/pending"
+  exit 0
+fi
+
+if ! $force; then
+  if [ -z "$cur" ]; then
+    echo "No sé qué versión corre (el último deploy no dijo su commit). Para partir: sudo clanker-update --force"
+    exit 0
+  fi
+  if ! git -C "$src" merge-base --is-ancestor "$cur" "$tip" 2>/dev/null; then
+    echo "La versión que corre (${cur:0:7}) no está en la historia de $BRANCH: no actualizo. Pushéala, o: sudo clanker-update --force"
+    exit 0
+  fi
+  # Un build que ya falló no se reintenta cada 10 minutos: espera al siguiente commit.
+  [ "$(cat "$STATE/failed" 2>/dev/null || true)" = "$tip" ] && exit 0
+
+  since=$(awk -v s="$tip" '$1 == s { print $2 }' "$STATE/pending" 2>/dev/null || true)
+  if [ -z "$since" ]; then
+    since=$(date +%s)
+    echo "$tip $since" > "$STATE/pending"
+  fi
+  if ! busy=$(active_runs); then busy="?"; fi
+  if [ "$busy" != 0 ]; then
+    waited=$(($(date +%s) - since))
+    if [ "$waited" -lt $((MAX_WAIT_HOURS * 3600)) ]; then
+      echo "Hay corridas activas ($busy): actualizo a $short cuando terminen o a las $MAX_WAIT_HOURS h"
+      exit 0
+    fi
+    echo "Llevo $((waited / 60)) min esperando: actualizo a $short igual (las corridas retoman al volver el core)"
+  fi
+fi
+
+tar_file=$(mktemp /tmp/clanker-yard-XXXXXX.tar)
+git -C "$src" archive --format=tar "$tip" > "$tar_file"
+echo "Actualizando el core de ${cur:0:7} a $short"
+if "$DEPLOY" "$tar_file" "$tip"; then
+  rm -f "$STATE/pending" "$STATE/failed"
+  echo "Core actualizado a $short"
+else
+  rm -f "$tar_file"
+  echo "$tip" > "$STATE/failed"
+  echo "No se pudo actualizar a $short: sigue la versión anterior. Detalle: journalctl -u clanker-update"
+  exit 1
+fi

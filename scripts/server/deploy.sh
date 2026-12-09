@@ -5,10 +5,10 @@
 set -euo pipefail
 
 repo=$(git rev-parse --show-toplevel)
-sha=$(git -C "$repo" rev-parse --short HEAD)
-remote_tar=/tmp/clanker-yard-$sha.tar
+sha=$(git -C "$repo" rev-parse HEAD)
+remote_tar=/tmp/clanker-yard-${sha:0:7}.tar
 server=${CLANKER_SERVER:-clanker}
 
 git -C "$repo" archive --format=tar HEAD | ssh "$server" "cat > $remote_tar"
-ssh -t "$server" "sudo /usr/local/sbin/clanker-deploy $remote_tar"
-echo "Desplegado $sha"
+ssh -t "$server" "sudo /usr/local/sbin/clanker-deploy $remote_tar $sha"
+echo "Desplegado ${sha:0:7}"

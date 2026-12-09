@@ -13,7 +13,9 @@ PORT=47321
 HERE=$(cd "$(dirname "$0")" && pwd)
 
 [ "$(id -u)" -eq 0 ] || { echo "Corre con sudo"; exit 1; }
-[ -f "$HERE/clanker-pair" ] || { echo "Falta $HERE/clanker-pair (copia la carpeta scripts/server completa)"; exit 1; }
+for f in clanker-pair clanker-deploy; do
+  [ -f "$HERE/$f" ] || { echo "Falta $HERE/$f (copia la carpeta scripts/server completa)"; exit 1; }
+done
 
 echo "== 0/7 Tailscale con HTTPS"
 command -v tailscale >/dev/null || { echo "Instala Tailscale y conecta esta máquina al tailnet primero."; exit 1; }
@@ -150,31 +152,7 @@ SystemCallArchitectures=native
 WantedBy=multi-user.target
 EOF
 
-cat > /usr/local/sbin/clanker-deploy <<EOF
-#!/usr/bin/env bash
-# Uso: sudo clanker-deploy <archivo.tar>   (lo deja deploy.sh desde el Mac)
-set -euo pipefail
-tar_file=\$1
-app=$HOME_DIR/app
-new=$HOME_DIR/app.new
-chmod 644 "\$tar_file"
-sudo -u $USER_NAME -H env TAR="\$tar_file" NEW="\$new" bash -euo pipefail -c '
-  export PATH=/opt/node/bin:\$PATH
-  rm -rf "\$NEW" && mkdir -p "\$NEW" && tar -xf "\$TAR" -C "\$NEW"
-  cd "\$NEW"
-  npm ci --no-audit --no-fund
-  npm run build -w @clanker/core
-  npm run build -w @clanker/cli
-'
-systemctl stop clanker-core || true
-rm -rf $HOME_DIR/app.old
-[ -d "\$app" ] && mv "\$app" $HOME_DIR/app.old
-mv "\$new" "\$app"
-rm -f "\$tar_file"
-systemctl start clanker-core
-systemctl --no-pager --lines=5 status clanker-core
-EOF
-chmod 755 /usr/local/sbin/clanker-deploy
+install -o root -g root -m 755 "$HERE/clanker-deploy" /usr/local/sbin/clanker-deploy
 
 sudo -u "$USER_NAME" -H bash -c 'mkdir -p ~/.local/bin && cat > ~/.local/bin/clanker <<"EOF"
 #!/usr/bin/env bash
@@ -205,4 +183,5 @@ Listo. El core queda en $PUBLIC_URL (solo dentro del tailnet). Falta, a mano:
   2. Login de Codex:   sudo -u $USER_NAME -H bash -lc 'codex login --device-auth'
   3. Desde el Mac:     bash scripts/server/deploy.sh   (sube el código, compila y arranca el core)
   4. En la app:        Conexión al core (⇧⌘O) > $PUBLIC_URL, y aprueba el código aquí con sudo clanker-pair <código>
+  5. Opcional:         sudo bash install-updater.sh https://github.com/<owner>/<repo>.git   (se actualiza solo)
 EOF

@@ -16,13 +16,33 @@ Requisitos: Ubuntu (probado en 26.04), Tailscale conectado y los certificados HT
 1. Copia `scripts/server/` al servidor y corre `sudo bash setup.sh`. Es idempotente. Crea el usuario `clanker` (sin
    `sudo`, `docker`, `adm` ni `lxd`), instala Node 24 verificado con su SHA-256, Claude Code y Codex para ese usuario,
    el firewall por usuario (`/etc/clanker/firewall.nft`), el servicio `clanker-core`, `clanker-deploy`,
-   `clanker-pair` y `tailscale serve`.
+   `clanker-pair` y `tailscale serve`. Para que se actualice solo desde GitHub, ver "Actualizar solo".
 2. Login de los agentes, como `clanker`: `sudo -u clanker -H bash -lc claude` (`/login` adentro) y
    `sudo -u clanker -H bash -lc 'codex login --device-auth'`.
 3. Desde el checkout en el Mac: `bash scripts/server/deploy.sh`. Sube el `HEAD` (lo commiteado), compila como `clanker`
    y reinicia el servicio. Con una versión que todavía no conoce `--port`, despliega primero y corre `setup.sh` después.
 
 `sudo -u clanker -H bash -lc 'clanker status'` dice si el core está vivo y en qué URL.
+
+## Actualizar solo
+
+`sudo bash install-updater.sh https://github.com/<owner>/<repo>.git [branch]` (desde la copia de `scripts/server/`)
+deja `clanker-update.timer`: cada 10 minutos el servidor trae la branch (`main` por defecto) del repo público, sin
+credenciales, y si hay un commit nuevo lo compila y lo despliega con `clanker-deploy`. Desde ahí basta con pushear a
+esa branch.
+
+- Espera a que no haya corridas activas (`get_lanes` del core). Si siguen después de `MAX_WAIT_HOURS` (6, en
+  `/etc/clanker/update.conf`) actualiza igual: las corridas cortadas retoman al volver el core.
+- Solo avanza: despliega si el commit que corre (`/var/lib/clanker/deployed`, lo escribe `clanker-deploy`) está en la
+  historia de la branch. Una versión subida a mano con `deploy.sh` que no está en GitHub, o una branch reescrita, se
+  quedan como están hasta `sudo clanker-update --force`. La primera vez, si el core no se desplegó con este
+  `clanker-deploy`, también hace falta `--force`.
+- `clanker-deploy` copia la base antes de arrancar el core nuevo (que la migra) y, si el core no queda sano en unos 2
+  minutos, vuelve a la versión y la base de antes. Un commit que no compila o no arranca no se reintenta hasta el
+  siguiente.
+- Quien puede pushear a esa branch decide qué corre en el servidor: protégela contra force push y borrado, y no
+  agregues colaboradores con escritura sin pensarlo. El servidor no guarda credenciales del repo ni le escribe.
+- Logs: `journalctl -u clanker-update`. La app de escritorio no se actualiza con esto.
 
 ## Conectar la app
 

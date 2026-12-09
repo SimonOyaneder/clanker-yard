@@ -107,7 +107,7 @@ Los tokens viven detrás de `Secrets` (`createKeychainSecrets` con el comando `s
 
 ## Modo servidor
 
-El core puede correr en otra máquina y la app conectarse a él (`docs/server.md`): `--port`, `--public-url` y `--pairing-dir` en `main.ts`, `tailscale serve` delante y `scripts/server/` para instalarlo. Un dispositivo se empareja con `POST /pair` y su llave vale como la llave de la app (`devices/devices.ts`); aprobar uno es de una persona (`sudo clanker-pair`, archivo de root, o `devices.approve` solo `ui`), y nada de `devices` sale por el MCP. En la app, `CoreBackend` (`apps/desktop/src/main/core-backend.ts`) es el core local o el remoto, y `Host.connection` elige entre ellos; con un core remoto el host no trae `openInEditor` ni `pickDirectory`.
+El core puede correr en otra máquina y la app conectarse a él (`docs/server.md`): `--port`, `--public-url` y `--pairing-dir` en `main.ts`, `tailscale serve` delante y `scripts/server/` para instalarlo. Un dispositivo se empareja con `POST /pair` y su llave vale como la llave de la app (`devices/devices.ts`); aprobar uno es de una persona (`sudo clanker-pair`, archivo de root, o `devices.approve` solo `ui`), y nada de `devices` sale por el MCP. En la app, `CoreBackend` (`apps/desktop/src/main/core-backend.ts`) es el core local o el remoto, y `Host.connection` elige entre ellos; con un core remoto el host no trae `openInEditor` ni `pickDirectory`. El servidor se actualiza solo desde la branch del repo con `scripts/server/clanker-update` (timer de systemd, solo avance rápido y sin corridas activas; `clanker-update.test.ts`).
 
 ## Trackers
 
