@@ -1,5 +1,7 @@
 import type {
   AgentSessionId,
+  InboxedIssue,
+  ToInbox,
   Device,
   DeviceId,
   PendingPairing,
@@ -108,6 +110,8 @@ export interface ChatData {
 export interface AppData extends Partial<ChatData> {
   projects(): Promise<ClankerProject[]>
   createProject(input: NewProject): Promise<ClankerProject>
+  /** Manda una issue de Linear (key o URL) al inbox de su workspace: el core lo crea si hace falta y la lanza solo. */
+  sendToInbox(input: ToInbox): Promise<InboxedIssue>
   updateProject(input: { id: ProjectId } & ProjectPatch): Promise<ClankerProject>
   /** Saca la issue de la cola (`skipped`) o la devuelve. */
   skipIssue(input: { id: ProjectId; issueId: IssueId; skipped: boolean }): Promise<void>

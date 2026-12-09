@@ -35,7 +35,7 @@ describe("contrato", () => {
     // Aprobar un dispositivo es darle el poder de la app: nada de `devices` sale por el MCP.
     for (const procedure of Object.values(contract.devices)) expect(procedure["~orpc"].meta.mcp).toBeUndefined();
     expect(Object.keys(contract.artifacts)).toEqual(["get", "text"]);
-    expect(Object.keys(contract.issues).sort()).toEqual(["createLocal", "get", "list"]);
+    expect(Object.keys(contract.issues).sort()).toEqual(["createLocal", "get", "list", "toInbox"]);
     expect(Object.keys(contract.trackers)).toEqual(["projects"]);
     expect(Object.keys(contract.projects).sort()).toEqual(["archive", "boostIssue", "create", "defaults", "exportConfig", "get", "importConfig", "list", "pause", "queue", "resume", "setDefaults", "skipIssue", "summary", "update"]);
     expect(Object.keys(contract.packs)).toEqual(["list", "install", "remove"]);

@@ -1,7 +1,7 @@
 import type { ClankerProject, IssueId, RepoId } from "@clanker/api";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { openDecision } from "../decisions/decisions";
-import { decisions, runs } from "../store/schema";
+import { decisions, inboxItems, issues, runs } from "../store/schema";
 import type { Store } from "../store/store";
 import type { Repos } from "../repos/repos";
 import { planIssue, repoOfRun, type IssuePlan } from "./issue-repos";
@@ -14,7 +14,8 @@ const QUESTION = "¿De qué repo es ";
 /**
  * Los repos que el usuario eligió para sus issues ambiguas: la última respuesta de cada issue a la decisión
  * de `askWhichRepo`. La opción es la de `repoOption` (o el id del repo). Si la última respuesta ya no es de un repo
- * del proyecto, la issue sigue ambigua en vez de usar una respuesta anterior.
+ * del proyecto, la issue sigue ambigua en vez de usar una respuesta anterior. En un inbox, el `repo` con que se mandó
+ * la issue (`inbox_items`) gana a la respuesta.
  */
 export function chosenRepos(store: Store, repos: Repos, project: ProjectRepos): Map<IssueId, RepoId> {
   const rows = store.db
@@ -31,6 +32,16 @@ export function chosenRepos(store: Store, repos: Repos, project: ProjectRepos): 
     const option = row.resolution?.option;
     const bound = project.repos.find(({ repoId }) => repoId === option || repoOption(repos, project, repoId) === option);
     if (bound) chosen.set(row.subject.id as IssueId, bound.repoId);
+  }
+  // El repo que pidió quien mandó la issue al inbox gana a la pregunta: solo se pregunta cuando no pidió ninguno.
+  const sent = store.db
+    .select({ issueId: inboxItems.issueId, repoId: inboxItems.repoId })
+    .from(inboxItems)
+    .innerJoin(issues, eq(issues.id, inboxItems.issueId))
+    .where(and(eq(issues.projectId, project.id), isNotNull(inboxItems.repoId)))
+    .all();
+  for (const { issueId, repoId } of sent) {
+    if (repoId !== null && project.repos.some((bound) => bound.repoId === repoId)) chosen.set(issueId, repoId);
   }
   return chosen;
 }

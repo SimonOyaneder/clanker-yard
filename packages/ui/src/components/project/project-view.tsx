@@ -87,9 +87,15 @@ export function ProjectFrame({ project, tab, onTab, children }: { project: Clank
           <Pill className={tone.neutral} hint="Perfil con que corren los pasos de agente.">
             perfil: {project.defaultProfileId ?? choose("sin perfil")}
           </Pill>
-          <Pill className={tone.neutral} hint={project.tracker === "local" ? "Las issues salen del tracker local, para probar la app." : `Las issues salen del proyecto de Linear ${project.trackerRef}${project.trackerAccount ? ` del workspace ${project.trackerAccount}` : ""}.`}>
-            {project.tracker === "local" ? "tracker local" : `Linear${project.trackerAccount ? ` · ${project.trackerAccount}` : ""}`}
-          </Pill>
+          {project.kind === "inbox" ? (
+            <Pill className={tone.neutral} hint={`Las issues son las que mandaste al inbox (⇧⌘N, o send_to_inbox por el MCP), de cualquier proyecto del workspace ${project.trackerAccount ?? ""} de Linear.`}>
+              inbox · {project.trackerAccount}
+            </Pill>
+          ) : (
+            <Pill className={tone.neutral} hint={project.tracker === "local" ? "Las issues salen del tracker local, para probar la app." : `Las issues salen del proyecto de Linear ${project.trackerRef}${project.trackerAccount ? ` del workspace ${project.trackerAccount}` : ""}.`}>
+              {project.tracker === "local" ? "tracker local" : `Linear${project.trackerAccount ? ` · ${project.trackerAccount}` : ""}`}
+            </Pill>
+          )}
         </div>
       </header>
 
@@ -131,6 +137,7 @@ export function ProjectView({ project, runs, issues, queue, queueError, decision
   const actions = useAppActions()
   const unpicked = needsTrackerProject(project)
   const pickTracker = { label: "Elegir el proyecto de Linear", onClick: actions.editTrackerProject }
+  const sendIssue = { label: "Mandar issue", onClick: actions.openSendToInbox }
 
   return (
     <>
@@ -170,7 +177,7 @@ export function ProjectView({ project, runs, issues, queue, queueError, decision
           entries={queued}
           project={project}
           empty={unpicked ? "No hay cola hasta que elijas el proyecto de Linear." : queueError ? `No se pudo calcular la cola. ${queueError}` : emptyQueue(project)}
-          emptyAction={unpicked ? pickTracker : queueError ? { label: "Ir a Conexiones", onClick: actions.goConnections } : undefined}
+          emptyAction={unpicked ? pickTracker : queueError ? { label: "Ir a Conexiones", onClick: actions.goConnections } : project.kind === "inbox" ? sendIssue : undefined}
         />
       ) : null}
       <QueueList title="Bloqueadas" entries={blocked} project={project} />
@@ -200,6 +207,7 @@ function PickTrackerProject({ project, onPick }: { project: ClankerProject; onPi
 
 /** Dice qué filtro dejó la cola vacía, para saber qué cambiar. */
 function emptyQueue(project: ClankerProject): string {
+  if (project.kind === "inbox") return "El inbox está vacío. Manda una issue de Linear con ⇧⌘N, o con send_to_inbox por el MCP: corre sola cuando haya cupo."
   const status = project.queueFilter.status?.join(" o ") ?? "todo"
   const labels = project.queueFilter.labels?.length ? ` con el label ${project.queueFilter.labels.join(" o ")}` : ""
   const excluded = project.queueFilter.excludeLabels ?? ["no-clanker"]
@@ -282,7 +290,11 @@ function EmptyProject({ project }: { project: ClankerProject }) {
         <Button variant="outline" size="sm" onClick={actions.refresh}>
           Actualizar
         </Button>
-        {project.tracker === "local" ? null : (
+        {project.kind === "inbox" ? (
+          <Button size="sm" onClick={actions.openSendToInbox}>
+            Mandar issue
+          </Button>
+        ) : project.tracker === "local" ? null : (
           <Button variant="outline" size="sm" onClick={actions.editQueueFilters}>
             Editar filtros
           </Button>

@@ -22,6 +22,7 @@ const project = (extra: Partial<ClankerProject> = {}): ClankerProject => ({
   id: "prj_00000000000000000000000001",
   slug: "ba",
   name: "BA",
+  kind: "tracker",
   tracker: "linear",
   trackerRef: "boundaries",
   trackerAccount: "clanker-yard",

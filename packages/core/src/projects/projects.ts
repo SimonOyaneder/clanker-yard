@@ -1,4 +1,4 @@
-import { type ClankerProject, type NewProject, type Origin, type ProjectDefaults, ProjectDefaultsPatch, type ProjectId, type ProjectPatch, type ProjectRepo } from "@clanker/api";
+import { type ClankerProject, NewProject, type Origin, type ProjectDefaults, ProjectDefaultsPatch, type ProjectId, type ProjectKind, type ProjectPatch, type ProjectRepo } from "@clanker/api";
 import { and, asc, eq } from "drizzle-orm";
 import { isDeepStrictEqual } from "node:util";
 import type * as z from "zod";
@@ -65,7 +65,19 @@ export interface Projects {
   resume(id: ProjectId, origin: Origin): ClankerProject;
   /** Detiene lanzamientos automáticos sin borrar el historial ni detener corridas. */
   archive(id: ProjectId, origin: Origin): ClankerProject;
+  /**
+   * El inbox de la cuenta `account` de Linear (`kind: "inbox"`), creándolo con los defaults de Ajustes si no existe
+   * (sin flujo por defecto en Ajustes, `de-issue-a-pr` si está instalado). Su cola toma cualquier estado abierto: quien
+   * manda una issue ya decidió que se trabaje. Emite `project.created` al crearlo.
+   */
+  inbox(account: string, origin: Origin): ClankerProject;
 }
+
+/** El flujo con que corre un inbox nuevo si Ajustes no fija uno. */
+const INBOX_FLOW = "de-issue-a-pr";
+
+/** El `trackerRef` del inbox de una cuenta: no nombra un proyecto del tracker, solo es único por cuenta. */
+export const inboxTrackerRef = (account: string) => `inbox:${account}`;
 
 const STATUS_EVENT = {
   active: "project.resumed",
@@ -125,6 +137,65 @@ export function createProjects({ store, defs }: { store: Store; defs: Defs }): P
 
   const withRepos = (db: Store["db"], row: ProjectRow): ClankerProject => ({ ...row, repos: boundRepos(db, row.id) });
 
+  /** `create` y `inbox`: el inbox es un proyecto más, con otro `kind`. */
+  function insertProject(input: z.output<typeof NewProject>, kind: ProjectKind, origin: Origin): ClankerProject {
+    const fallback = projectsApi.defaults();
+    const live = (def: "flow" | "profile", slug: string | null) => (slug !== null && defs.resolve(def, slug) ? slug : null);
+    const defaultFlowId = input.defaultFlowId ?? live("flow", fallback.defaultFlowId);
+    const defaultProfileId = input.defaultProfileId ?? live("profile", fallback.defaultProfileId);
+    assertDefaults({ defaultFlowId, defaultProfileId });
+    return store.tx((tx) => {
+      const id = newId("prj");
+      const trackerRef = input.tracker === "local" ? id : input.trackerRef;
+      if (trackerRef === undefined) {
+        throw new InvalidProjectError(`Falta trackerRef: un proyecto de ${input.tracker} lo necesita.`);
+      }
+      if (tx.db.select({ id: projects.id }).from(projects).where(eq(projects.slug, input.slug)).get()) {
+        throw new InvalidProjectError(`Ya existe un proyecto con el slug "${input.slug}".`);
+      }
+      if (
+        tx.db
+          .select({ id: projects.id })
+          .from(projects)
+          .where(and(eq(projects.tracker, input.tracker), eq(projects.trackerRef, trackerRef)))
+          .get()
+      ) {
+        throw new InvalidProjectError(`Ya hay un proyecto de ${input.tracker} para "${trackerRef}".`);
+      }
+      assertRepos(tx, input.repos);
+      const values: ProjectColumns = {
+        slug: input.slug,
+        name: input.name,
+        kind,
+        tracker: input.tracker,
+        trackerRef,
+        trackerAccount: input.trackerAccount ?? null,
+        defaultFlowId,
+        defaultProfileId,
+        parallel: input.parallel ?? fallback.parallel,
+        stackOn: input.stackOn,
+        maxStackDepth: input.maxStackDepth ?? null,
+        stackMode: input.stackMode,
+        statusMapping: input.statusMapping,
+        status: "active",
+        maintenancePaused: false,
+        flowParams: input.flowParams,
+        queueFilter: input.queueFilter,
+        conventions: input.conventions,
+        maxCostUsd: input.maxCostUsd === undefined ? fallback.maxCostUsd : input.maxCostUsd,
+      };
+      const row = tx.db.insert(projects).values({ ...values, id }).returning().get();
+      setRepos(tx, id, input.repos);
+      tx.emit({
+        type: "project.created",
+        origin,
+        projectId: id,
+        payload: { projectId: id, fields: [...Object.keys(values), "repos"] },
+      });
+      return { ...row, repos: boundRepos(tx.db, id) };
+    });
+  }
+
   const projectsApi: Projects = {
     list: () => store.db.select().from(projects).orderBy(asc(projects.slug)).all().map((row) => withRepos(store.db, row)),
 
@@ -149,61 +220,26 @@ export function createProjects({ store, defs }: { store: Store; defs: Defs }): P
       return next;
     },
 
-    create(input, origin) {
-      const fallback = projectsApi.defaults();
-      const live = (kind: "flow" | "profile", slug: string | null) => (slug !== null && defs.resolve(kind, slug) ? slug : null);
-      const defaultFlowId = input.defaultFlowId ?? live("flow", fallback.defaultFlowId);
-      const defaultProfileId = input.defaultProfileId ?? live("profile", fallback.defaultProfileId);
-      assertDefaults({ defaultFlowId, defaultProfileId });
-      return store.tx((tx) => {
-        const id = newId("prj");
-        const trackerRef = input.tracker === "local" ? id : input.trackerRef;
-        if (trackerRef === undefined) {
-          throw new InvalidProjectError(`Falta trackerRef: un proyecto de ${input.tracker} lo necesita.`);
-        }
-        if (tx.db.select({ id: projects.id }).from(projects).where(eq(projects.slug, input.slug)).get()) {
-          throw new InvalidProjectError(`Ya existe un proyecto con el slug "${input.slug}".`);
-        }
-        if (
-          tx.db
-            .select({ id: projects.id })
-            .from(projects)
-            .where(and(eq(projects.tracker, input.tracker), eq(projects.trackerRef, trackerRef)))
-            .get()
-        ) {
-          throw new InvalidProjectError(`Ya hay un proyecto de ${input.tracker} para "${trackerRef}".`);
-        }
-        assertRepos(tx, input.repos);
-        const values: ProjectColumns = {
-          slug: input.slug,
-          name: input.name,
-          tracker: input.tracker,
+    create: (input, origin) => insertProject(input, "tracker", origin),
+
+    inbox(account, origin) {
+      const trackerRef = inboxTrackerRef(account);
+      const existing = store.db.select({ id: projects.id }).from(projects).where(and(eq(projects.tracker, "linear"), eq(projects.trackerRef, trackerRef))).get();
+      if (existing) return withRepos(store.db, store.db.select().from(projects).where(eq(projects.id, existing.id)).get()!);
+      const flow = projectsApi.defaults().defaultFlowId ?? (defs.resolve("flow", INBOX_FLOW) ? INBOX_FLOW : undefined);
+      return insertProject(
+        NewProject.parse({
+          slug: `inbox-${account}`,
+          name: `Inbox · ${account}`,
+          tracker: "linear",
           trackerRef,
-          trackerAccount: input.trackerAccount ?? null,
-          defaultFlowId,
-          defaultProfileId,
-          parallel: input.parallel ?? fallback.parallel,
-          stackOn: input.stackOn,
-          maxStackDepth: input.maxStackDepth ?? null,
-          stackMode: input.stackMode,
-          statusMapping: input.statusMapping,
-          status: "active",
-          maintenancePaused: false,
-          flowParams: input.flowParams,
-          queueFilter: input.queueFilter,
-          conventions: input.conventions,
-          maxCostUsd: input.maxCostUsd === undefined ? fallback.maxCostUsd : input.maxCostUsd,
-        };
-        const row = tx.db.insert(projects).values({ ...values, id }).returning().get();
-        setRepos(tx, id, input.repos);
-        tx.emit({
-          type: "project.created",
-          origin,
-          projectId: id,
-          payload: { projectId: id, fields: [...Object.keys(values), "repos"] },
-        });
-        return { ...row, repos: boundRepos(tx.db, id) };
-      });
+          trackerAccount: account,
+          ...(flow === undefined ? {} : { defaultFlowId: flow }),
+          queueFilter: { status: ["backlog", "todo", "in_progress", "in_review"] },
+        }),
+        "inbox",
+        origin,
+      );
     },
 
     update(id, patch, origin) {
@@ -218,6 +254,9 @@ export function createProjects({ store, defs }: { store: Store; defs: Defs }): P
         if (changes.trackerRef !== undefined || changes.trackerAccount !== undefined) {
           if (current.tracker === "local") {
             throw new InvalidProjectError("Un proyecto local no cambia de trackerRef ni de cuenta: es el id del proyecto.");
+          }
+          if (current.kind === "inbox") {
+            throw new InvalidProjectError("El inbox no cambia de trackerRef ni de cuenta: es el de su workspace de Linear.");
           }
           if (
             changes.trackerRef !== undefined &&

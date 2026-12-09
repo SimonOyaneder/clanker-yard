@@ -30,6 +30,7 @@ export function createMemoryAppData(now = Date.now()): AppData & ChatData {
       id: id("prj", 1),
       slug: "boundaries-de-engines",
       name: "Boundaries de engines",
+      kind: "tracker",
       tracker: "linear",
       trackerRef: TRACKER_PROJECTS[0]!.ref.id,
       trackerAccount: "clanker-yard",
@@ -51,6 +52,7 @@ export function createMemoryAppData(now = Date.now()): AppData & ChatData {
     {
       id: id("prj", 2),
       slug: "soporte",
+      kind: "tracker",
       name: "SOPORTE",
       tracker: "linear",
       trackerRef: TRACKER_PROJECTS[1]!.ref.id,
@@ -624,6 +626,7 @@ export function createMemoryAppData(now = Date.now()): AppData & ChatData {
         id: projectId,
         slug: input.slug,
         name: input.name,
+        kind: "tracker",
         tracker: input.tracker,
         trackerRef: input.trackerRef ?? projectId,
         trackerAccount: input.trackerAccount ?? null,
@@ -644,6 +647,33 @@ export function createMemoryAppData(now = Date.now()): AppData & ChatData {
       }
       projects.push(created)
       return created
+    },
+    sendToInbox: async ({ issue: text, repo }) => {
+      const key = /([a-z][a-z0-9]*-\d+)/i.exec(text)?.[1]?.toUpperCase()
+      if (!key) throw new Error(`"${text}" no es una issue de Linear: pega su key (ENG-123) o su URL.`)
+      let inbox = projects.find((p) => p.kind === "inbox")
+      if (!inbox) {
+        inbox = {
+          ...projects[0]!,
+          id: id("prj", nextId++),
+          slug: "inbox-fintoc",
+          name: "Inbox · fintoc",
+          kind: "inbox",
+          trackerRef: "inbox:fintoc",
+          trackerAccount: "fintoc",
+          repos: [],
+          queueFilter: { status: ["backlog", "todo", "in_progress", "in_review"] },
+          status: "active",
+        }
+        projects.push(inbox)
+      }
+      if (repo && !inbox.repos.some((r) => r.repoId === repo)) inbox.repos.push({ repoId: repo, labels: [] })
+      const existing = issues.find((i) => i.ref.key === key)
+      const movedFrom = existing && existing.projectId !== inbox.id ? existing.projectId : null
+      const sent = existing ?? issue(nextId++, inbox.id, key, "Issue mandada al inbox")
+      sent.projectId = inbox.id
+      if (!existing) issues.push(sent)
+      return { project: { ...inbox }, issue: { ...sent }, movedFrom }
     },
     updateProject: async ({ id: projectId, ...patch }) => {
       const project = projectOf(projectId)

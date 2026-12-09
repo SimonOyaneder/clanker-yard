@@ -12,6 +12,7 @@ import { AppSettingsView } from "@/components/app-settings/app-settings-view"
 import { FlowsView } from "@/components/flows/flows-view"
 import { LearningsView } from "@/components/learnings/learnings-view"
 import { NewProjectDialog } from "@/components/new-project-dialog"
+import { SendToInboxDialog } from "@/components/send-to-inbox-dialog"
 import { type ProjectTab, ProjectFrame, ProjectView } from "@/components/project/project-view"
 import { IssueView } from "@/components/project/issue-view"
 import { ProjectSettingsTab, type SettingsControls } from "@/components/project-settings/settings-view"
@@ -163,6 +164,7 @@ function Shell() {
   const [sidebarOpen, setSidebarOpenState] = useState(() => readPref("sidebar", true))
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [newProjectOpen, setNewProjectOpen] = useState(false)
+  const [sendToInboxOpen, setSendToInboxOpen] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [connectionOpen, setConnectionOpen] = useState(false)
   // Ajustes del proyecto: la sección a la que llevar al abrir y lo que la pestaña deja guardar o descartar a la paleta.
@@ -326,6 +328,7 @@ function Shell() {
       openRun,
       openDecision,
       openNewProject: () => setNewProjectOpen(true),
+      openSendToInbox: () => setSendToInboxOpen(true),
       goConnections,
       connectLinear,
       testClaude: probeClaude,
@@ -357,6 +360,7 @@ function Shell() {
   useHostBridge({
     onMenu: (action) => {
       if (action === "new-project") setNewProjectOpen(true)
+      else if (action === "send-to-inbox") setSendToInboxOpen(true)
       else if (action === "command") setPaletteOpen((o) => !o)
       else if (action === "refresh") {
         refresh()
@@ -622,6 +626,21 @@ function Shell() {
           live.refresh()
           selectProject(created.slug)
           toast.success(`Creé ${created.name}`)
+        }}
+      />
+      <SendToInboxDialog
+        open={sendToInboxOpen}
+        onOpenChange={setSendToInboxOpen}
+        onOpenConnections={() => {
+          setSendToInboxOpen(false)
+          goConnections()
+        }}
+        onSent={({ project: inbox, issue, movedFrom }) => {
+          setSendToInboxOpen(false)
+          live.refresh()
+          selectProject(inbox.slug)
+          const from = movedFrom ? projects.find((p) => p.id === movedFrom)?.name : undefined
+          toast.success(`${issue.ref.key} quedó en ${inbox.name}${from ? `; la saqué de ${from}` : ""}`)
         }}
       />
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />

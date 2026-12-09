@@ -42,6 +42,7 @@ describe("create", () => {
       id: expect.stringMatching(/^prj_/),
       slug: "demo",
       name: "Demo",
+      kind: "tracker",
       tracker: "local",
       trackerRef: project.id,
       trackerAccount: null,

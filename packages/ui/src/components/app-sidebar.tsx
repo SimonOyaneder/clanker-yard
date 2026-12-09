@@ -201,6 +201,9 @@ export function AppSidebar({ projects, module, inboxBadge, pendingReviews, learn
                   <button type="button" onClick={actions.openNewProject} className="text-xs font-medium text-primary hover:underline">
                     Crear proyecto
                   </button>
+                  <button type="button" onClick={actions.openSendToInbox} className="text-xs font-medium text-primary hover:underline">
+                    Mandar una issue al inbox
+                  </button>
                 </div>
               ) : null}
             </SidebarMenu>

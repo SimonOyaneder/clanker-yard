@@ -27,6 +27,7 @@ export function buildMenu(h: MenuHandlers): void {
       label: "Archivo",
       submenu: [
         { label: "Nuevo proyecto…", accelerator: "CmdOrCtrl+N", click: () => h.send("new-project") },
+        { label: "Mandar issue al inbox…", accelerator: "CmdOrCtrl+Shift+N", click: () => h.send("send-to-inbox") },
         { type: "separator" },
         { label: "Conexión al core…", accelerator: "CmdOrCtrl+Shift+O", click: () => h.send("connection") },
         ...(h.remote ? [] : ([{ label: "Ver logs del core", click: h.openLogs }] as MenuItemConstructorOptions[])),

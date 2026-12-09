@@ -16,11 +16,11 @@ export interface TrackerProjectsDeps {
 }
 
 /** Cómo se nombra el proyecto del tracker de un proyecto de Clanker, para leer su cola. */
-export type ProjectBindings = (project: Pick<ClankerProject, "id" | "tracker" | "trackerRef">) => Promise<ProjectBinding>;
+export type ProjectBindings = (project: Pick<ClankerProject, "id" | "kind" | "tracker" | "trackerRef">) => Promise<ProjectBinding>;
 
 /** El `trackerRef` del proyecto tal cual está guardado: lo que usan los trackers sin otros nombres para un proyecto y los tests. */
 export const storedBinding: ProjectBindings = (project) =>
-  Promise.resolve({ projectId: project.id, project: { tracker: project.tracker, id: project.trackerRef } });
+  Promise.resolve({ projectId: project.id, project: { tracker: project.tracker, id: project.trackerRef }, ...(project.kind === "inbox" && { inbox: true }) });
 
 export interface TrackerProjects {
   /**
@@ -77,7 +77,8 @@ export function createTrackerProjects({ connections, linear, projects }: Tracker
     async normalize(id, origin) {
       const project = projects.get(id);
       if (!project) throw new ProjectNotFoundError(id);
-      if (project.tracker !== "linear" || isLinearId(project.trackerRef)) return project;
+      // El `trackerRef` de un inbox no nombra un proyecto de Linear: no hay nada que resolver.
+      if (project.tracker !== "linear" || project.kind === "inbox" || isLinearId(project.trackerRef)) return project;
       let uuid: string;
       try {
         uuid = await self.resolve("linear", project.trackerRef, project.trackerAccount);
@@ -91,6 +92,7 @@ export function createTrackerProjects({ connections, linear, projects }: Tracker
     },
 
     async binding(project) {
+      if (project.kind === "inbox") return storedBinding(project);
       const { trackerRef } = await self.normalize(project.id, "core");
       return { projectId: project.id, project: { tracker: project.tracker, id: trackerRef } };
     },
