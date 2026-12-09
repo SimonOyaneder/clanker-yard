@@ -51,9 +51,12 @@ chmod 700 "$HOME_DIR"
 sudo -u "$USER_NAME" -H bash -c 'grep -q "/opt/node/bin" ~/.profile 2>/dev/null || echo "export PATH=\$HOME/.local/bin:/opt/node/bin:\$PATH" >> ~/.profile'
 
 echo "== 4/7 Firewall: $USER_NAME no llega a la red local ni a los demás servicios de esta máquina"
-# Los puertos que ya escuchan aquí (TCP y UDP), menos el del core y DNS, quedan fuera del alcance de los agentes.
-# Se calculan en cada corrida: si agregas un servicio a la máquina, vuelve a correr este script.
-LOCAL_PORTS=$(ss -Hlntu | awk '{print $5}' | sed -E 's/.*:([0-9]+)$/\1/' | sort -un | grep -vx -e "$PORT" -e 53 | paste -sd, -)
+# Los puertos que ya escuchan aquí (TCP y UDP), menos el del core, DNS y los de /etc/clanker/allowed-local-ports (uno
+# por línea: los servicios que las recetas sí necesitan, como un Postgres de pruebas), quedan fuera del alcance de los
+# agentes. Se calculan en cada corrida: si agregas un servicio a la máquina, vuelve a correr este script.
+EXCLUDE=(-e "$PORT" -e 53)
+for allowed in $(grep -Eo '^[0-9]+' /etc/clanker/allowed-local-ports 2>/dev/null || true); do EXCLUDE+=(-e "$allowed"); done
+LOCAL_PORTS=$(ss -Hlntu | awk '{print $5}' | sed -E 's/.*:([0-9]+)$/\1/' | sort -un | grep -vx "${EXCLUDE[@]}" | paste -sd, -)
 LOCAL_PORTS=${LOCAL_PORTS:-9}
 echo "Puertos locales bloqueados para $USER_NAME: $LOCAL_PORTS"
 mkdir -p /etc/clanker
