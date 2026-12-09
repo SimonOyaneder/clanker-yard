@@ -39,17 +39,17 @@ test("sin repo elegido manda solo la issue y avisa con el inbox donde quedó", a
   const { sendToInbox, onSent } = setup()
   expect(screen.getByRole("button", { name: "Mandar al inbox" })).toHaveProperty("disabled", true)
 
-  fillIssue("  https://linear.app/fintoc/issue/ENG-42/algo ")
+  fillIssue("  https://linear.app/acme/issue/ENG-42/algo ")
   send()
 
   await waitFor(() => expect(onSent).toHaveBeenCalled())
-  expect(sendToInbox).toHaveBeenCalledWith({ issue: "https://linear.app/fintoc/issue/ENG-42/algo" })
+  expect(sendToInbox).toHaveBeenCalledWith({ issue: "https://linear.app/acme/issue/ENG-42/algo" })
   expect(onSent.mock.calls[0]![0]).toMatchObject({ project: { kind: "inbox" }, issue: { ref: { key: "ENG-42" } } })
 })
 
 test("con un repo elegido lo manda junto a la issue", async () => {
   const { data, sendToInbox } = setup()
-  const [{ repo }] = await data.repos()
+  const { repo } = (await data.repos())[0]!
   await waitFor(() => expect(screen.getByRole("combobox", { name: "Repo" })).toBeTruthy())
 
   fillIssue("ENG-7")
