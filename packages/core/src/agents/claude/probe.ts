@@ -177,8 +177,11 @@ export async function probeClaude({
 
 type RateLimitInfo = Extract<SDKMessage, { type: "rate_limit_event" }>["rate_limit_info"];
 
-/** Las barras de 5 h y 7 días del evento de límites, de `unifiedWindows` o, sin él, de la ventana que reporta. */
-function usageOf(info: RateLimitInfo, previous: ClaudeStatus["usage"]): ClaudeStatus["usage"] {
+/**
+ * Las barras de 5 h y 7 días del evento de límites, de `unifiedWindows` o, sin él, de la ventana que reporta, sobre
+ * las de `previous`. También la usa el runtime para avisar el uso de cada run (`ClaudeRuntimeOptions.onUsage`).
+ */
+export function usageOf(info: RateLimitInfo, previous: ClaudeStatus["usage"]): ClaudeStatus["usage"] {
   const windows = UnifiedWindows.safeParse((info as { unifiedWindows?: unknown }).unifiedWindows);
   const window = (w: { utilization: number; resetsAt?: number | undefined } | undefined): ClaudeUsageWindow | undefined =>
     w && { utilization: w.utilization, ...(w.resetsAt === undefined ? {} : { resetsAt: w.resetsAt * 1000 }) };

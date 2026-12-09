@@ -58,6 +58,7 @@ import { createProjects } from "./projects/projects";
 import { createRepoConfigExporter } from "./repo-config/export";
 import { createRepoConfigSyncer, startRepoConfigSync } from "./repo-config/sync";
 import { createRunStarter } from "./projects/start-run";
+import { createProfileRouter, planUsage } from "./projects/profile-routing";
 import { createIssueInbox } from "./projects/inbox";
 import { createLaneSettings } from "./scheduler/lanes";
 import { createProjectQueue } from "./scheduler/project-queue";
@@ -241,6 +242,13 @@ export async function startCore(opts: StartCoreOptions): Promise<Core> {
   });
   // Antes de despachar nada: un breaker que dejó un corte sigue pausando lo suyo.
   breakers.start();
+  const profiles = createProfileRouter({
+    defs,
+    projects,
+    runtimeOf: runtimes.idFor,
+    usage: () => planUsage({ claude: opts.connections.claudeUsage(), codex: opts.connections.codexStatus() }, Date.now()),
+    runtimeBlocked: (runtime) => breakers.openReason(runtimeScope(runtime)) !== undefined,
+  });
   // Un run real que encuentra el login de Claude vencido deja la cuenta `claude` en rojo, como un `testClaude`.
   const stopMarkingLogin = store.events.subscribe(
     ({ payload }) => {
@@ -392,7 +400,7 @@ export async function startCore(opts: StartCoreOptions): Promise<Core> {
     errors: reporter,
   });
   chats.recover();
-  const runs = createRunStarter({ store, defs, projects, repos, issues, flows, trackers, binding: trackerProjects.binding });
+  const runs = createRunStarter({ store, defs, projects, profiles, repos, issues, flows, trackers, binding: trackerProjects.binding });
   const scheduler = createScheduler({
     store,
     projects,
@@ -406,13 +414,13 @@ export async function startCore(opts: StartCoreOptions): Promise<Core> {
     workspaces,
     rebaseStaleRoots: createStaleRoots({ store, repos }),
     lanes,
-    runtimesOf: (project) => profileRuntimes(defs, runtimes, project.defaultProfileId),
+    runtimesOf: (project) => profileRuntimes(defs, runtimes, profiles.profileFor(project) ?? null),
     breakers,
     errors: reporter,
   });
   const repoConfigSync = createRepoConfigSyncer({ defs, flows, repos });
   const stopRepoConfigSync = startRepoConfigSync({ syncer: repoConfigSync, repos, errors: reporter });
-  const stopTriggers = startTriggers({ store, defs, projects, repos, flows, errors: watchErrors });
+  const stopTriggers = startTriggers({ store, defs, projects, profiles, repos, flows, errors: watchErrors });
   const mergeReactions = startMergeReactions({ store, repos, packs, prs, connections: opts.connections, errors: watchErrors });
   const reviewInbox = createReviewInbox(store, opts.connections, enabledReviews);
   const watch = createWatch({
@@ -438,6 +446,7 @@ export async function startCore(opts: StartCoreOptions): Promise<Core> {
     issues,
     issueInbox: createIssueInbox({ store, projects, issues, repos, connections: opts.connections, trackers }),
     projects,
+    profiles,
     packs,
     repos,
     repoConfigSync,
@@ -485,7 +494,7 @@ export async function startCore(opts: StartCoreOptions): Promise<Core> {
     agentOptions: () => describeRuntimes(runtimes),
     chats,
     legacyImport: createLegacyImporter({ store, defs, artifacts }),
-    republisher: createPrRepublisher({ store, repos, issues, projects, flows, connections: opts.connections, prs, fetchRepo: workspaces.fetch }),
+    republisher: createPrRepublisher({ store, repos, issues, projects, profiles, flows, connections: opts.connections, prs, fetchRepo: workspaces.fetch }),
     bootId,
     coreVersion: opts.coreVersion,
     dataDir,
@@ -539,7 +548,7 @@ function roleInfoOf(defs: Defs) {
 }
 
 /**
- * Los runtimes que usan los agentes del perfil por defecto de un proyecto (su breaker pausa sus lanzamientos). Sin
+ * Los runtimes que usan los agentes del perfil que el balanceo le da hoy a un proyecto (su breaker pausa sus lanzamientos). Sin
  * perfil, o uno que no se lee, el runtime por defecto.
  */
 function profileRuntimes(defs: Defs, runtimes: RuntimeRegistry, profileSlug: string | null): string[] {

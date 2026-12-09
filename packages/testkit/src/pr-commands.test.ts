@@ -58,7 +58,7 @@ async function setup(pack: "example" | "none") {
   }
   const prs = createPrs({ connections, packs, merge: createMergeScope({ store, repos, connections }) });
   cache = createPrCache({ store, repos, packs, prs });
-  commands = createPrCommands({ store, repos, connections, packs, prs, cache, flows, projects: { get: () => undefined } });
+  commands = createPrCommands({ store, repos, connections, packs, prs, cache, flows, projects: { get: () => undefined }, profiles: { profileFor: (project) => project?.defaultProfileId ?? undefined } });
 }
 
 beforeEach(async () => {

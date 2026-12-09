@@ -1,5 +1,6 @@
 import type { ClankerProject, Conventions, DefRecord, ProjectPatch, RepoId, StackMode, StackOn, StatusCategory } from "@clanker/api"
 import { FlowDef } from "@clanker/api"
+import { draftOfRouting, routingOf, routingProblem, sameRouting, type RoutingDraft } from "@/lib/profile-routing"
 
 // El modelo de la pestaña Ajustes: lo que el formulario edita (`ProjectDraft`, solo texto y listas), cómo sale de un proyecto,
 // qué le falta para guardarse y qué `ProjectPatch` produce. Un campo vacío siempre significa "el default": el del
@@ -127,6 +128,8 @@ export interface ProjectDraft {
   statusMapping: Record<string, StatusCategory>
   defaultFlowId: string | null
   defaultProfileId: string | null
+  /** `null` usa el balanceo de Ajustes. */
+  profileRouting: RoutingDraft
   /** Un texto por parámetro: vacío es el default del flujo. Incluye los que hoy ningún flujo declara, para no perderlos. */
   params: Record<string, string>
   conventions: ConventionsDraft
@@ -155,6 +158,7 @@ export function draftOf(project: ClankerProject, managed: readonly string[]): Pr
     statusMapping: { ...project.statusMapping },
     defaultFlowId: project.defaultFlowId,
     defaultProfileId: project.defaultProfileId,
+    profileRouting: draftOfRouting(project.profileRouting),
     params: Object.fromEntries(managed.filter((name) => name in project.flowParams).map((name) => [name, String(project.flowParams[name])])),
     conventions: {
       commentPrefix: c.commentPrefix ?? "",
@@ -240,6 +244,8 @@ export function validateProjectDraft(draft: ProjectDraft, params: readonly Param
   }
   const cost = maxCostProblem(draft.maxCostUsd)
   if (cost) problems.maxCostUsd = cost
+  const routing = routingProblem(draft.profileRouting)
+  if (routing) problems.profileRouting = routing
 
   const template = draft.conventions.prTemplate.trim()
   if (template && (template.startsWith("/") || template.split("/").includes(".."))) {
@@ -291,6 +297,7 @@ export function patchOf(draft: ProjectDraft, base: ProjectDraft, project: Clanke
   if (!sameValue(draft.statusMapping, base.statusMapping)) patch.statusMapping = draft.statusMapping
   if (draft.defaultFlowId !== base.defaultFlowId) patch.defaultFlowId = draft.defaultFlowId
   if (draft.defaultProfileId !== base.defaultProfileId) patch.defaultProfileId = draft.defaultProfileId
+  if (!sameRouting(draft.profileRouting, base.profileRouting)) patch.profileRouting = routingOf(draft.profileRouting)
   if (!sameValue(draft.params, base.params)) {
     const names = new Set(Object.keys({ ...draft.params, ...base.params }))
     const kept = Object.fromEntries(Object.entries(project.flowParams).filter(([name]) => !names.has(name)))
@@ -335,6 +342,7 @@ export function changedSections(patch: ProjectPatch): string[] {
     ["statusMapping", "mapeo de estados"],
     ["defaultFlowId", "flujo"],
     ["defaultProfileId", "perfil"],
+    ["profileRouting", "balanceo de perfiles"],
     ["flowParams", "parámetros del flujo"],
     ["conventions", "convenciones"],
     ["stackOn", "apilado"],

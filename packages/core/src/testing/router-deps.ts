@@ -15,6 +15,7 @@ import { createFlows, type Flows } from "../flows/flows";
 import { createLegacyImporter } from "../import/legacy";
 import { createPacks } from "../packs/packs";
 import { createProjectConfigs } from "../projects/config";
+import { createProfileRouter } from "../projects/profile-routing";
 import { createProjects } from "../projects/projects";
 import { createRepoConfigSyncer } from "../repo-config/sync";
 import { createRunStarter } from "../projects/start-run";
@@ -45,7 +46,7 @@ const noRuntime: AgentRuntime = {
 export function apiDeps(
   store: Store,
   dataDir: string,
-): Pick<RouterDeps, "projects" | "packs" | "repos" | "repoConfigSync" | "repoConfigExport" | "projectConfigs" | "recipeTester" | "queue" | "trackerProjects" | "scheduler" | "lanes" | "breakers" | "artifacts" | "decisions" | "learnings" | "defs" | "legacyImport" | "republisher" | "agentOptions" | "workspaces"> & { flows: Flows } {
+): Pick<RouterDeps, "projects" | "profiles" | "packs" | "repos" | "repoConfigSync" | "repoConfigExport" | "projectConfigs" | "recipeTester" | "queue" | "trackerProjects" | "scheduler" | "lanes" | "breakers" | "artifacts" | "decisions" | "learnings" | "defs" | "legacyImport" | "republisher" | "agentOptions" | "workspaces"> & { flows: Flows } {
   const defs = createDefs({ store });
   const artifacts = createArtifacts({ store, dir: join(dataDir, "artifacts") });
   const flows = createFlows({
@@ -59,7 +60,9 @@ export function apiDeps(
   const repos = createRepos({ store });
   const local = createLocalTracker({ store });
   const issues = createIssues({ store, local });
-  const runs = createRunStarter({ store, defs, projects, repos, issues, flows, trackers: trackersByKind({ local }) });
+  // Sin planes que medir: el balanceo elige por los topes como si todo estuviera al 0 %.
+  const profiles = createProfileRouter({ defs, projects, runtimeOf: () => noRuntime.id, usage: () => ({}), runtimeBlocked: () => false });
+  const runs = createRunStarter({ store, defs, projects, profiles, repos, issues, flows, trackers: trackersByKind({ local }) });
   const lanes = createLaneSettings({ store });
   const scheduler = createScheduler({
     store,
@@ -84,6 +87,7 @@ export function apiDeps(
   });
   return {
     projects,
+    profiles,
     packs: createPacks({ defs }),
     repos,
     workspaces: {

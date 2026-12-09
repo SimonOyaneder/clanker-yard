@@ -5,7 +5,7 @@ import { Field, SaveBar, Section, useSaveShortcut } from "@/components/settings-
 import { Switch } from "@/components/ui/switch"
 import { ConfigPortSection } from "@/components/project-settings/config-port-section"
 import { SettingsNav, type SettingsNavItem } from "@/components/settings-form/settings-nav"
-import { ConventionsSection, FlowSection, LimitsSection, QueueSection, ReposSection, StatusMappingSection, TrackerSection } from "@/components/project-settings/settings-sections"
+import { ConventionsSection, FlowSection, LimitsSection, ProfileRoutingSection, QueueSection, ReposSection, StatusMappingSection, TrackerSection } from "@/components/project-settings/settings-sections"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useLive, useLiveQuery } from "@/hooks/use-live"
 import { allParamSpecs, changedSections, draftOf, flowParamGroups, managedParams, patchOf, sameValue, type ProjectDraft, undoPatch, validateProjectDraft } from "@/lib/project-settings"
@@ -62,6 +62,7 @@ const navOf = (project: ClankerProject): SettingsNavItem[] => [
   { id: "queue", label: "Filtros de la cola" },
   { id: "status", label: "Mapeo de estados" },
   { id: "flow", label: "Flujo y parámetros" },
+  { id: "profile-routing", label: "Balanceo de perfiles" },
   { id: "limits", label: "Apilado y gasto" },
   { id: "conventions", label: "Convenciones" },
   { id: "config", label: "Exportar e importar" },
@@ -158,6 +159,7 @@ function SettingsForm({ project, focus, onFocused, onControls, flows, profiles, 
           <QueueSection {...shared} />
           <StatusMappingSection {...shared} project={project} observed={observed} />
           <FlowSection {...shared} flows={flows} profiles={profiles} groups={groups} />
+          <ProfileRoutingSection {...shared} profiles={profiles} project={project} />
           <LimitsSection {...shared} />
           <ConventionsSection {...shared} hasContext={project.conventions.context !== undefined} />
           <ConfigPortSection project={project} disabled={dirty} />

@@ -136,6 +136,25 @@ describe("exportar e importar la configuración de un proyecto", () => {
     expect(b.projects.get(b.project.id)).toMatchObject({ parallel: 1, repos: [] });
   });
 
+  test("el balanceo de perfiles viaja; con un perfil que no existe aquí queda el que había, y sin la clave no cambia", () => {
+    const a = machine({});
+    const routing = [{ profile: "barato", maxUsage: 70 }];
+    a.projects.update(a.project.id, { profileRouting: routing }, origin);
+    const exported = a.configs.export(a.project.id);
+    expect(exported.profileRouting).toEqual(routing);
+
+    const b = machine({});
+    expect(b.configs.import(b.project.id, exported, origin, { dryRun: false })).toMatchObject({ applied: true, unmapped: [] });
+    expect(b.projects.get(b.project.id)?.profileRouting).toEqual(routing);
+
+    const missing = b.configs.import(b.project.id, { ...exported, profileRouting: [{ profile: "caro", maxUsage: null }] }, origin, { dryRun: false });
+    expect(missing.unmapped).toEqual([{ path: "profileRouting", message: expect.stringContaining('"caro"') }]);
+    const withoutRouting: ProjectConfig = { ...exported };
+    delete withoutRouting.profileRouting;
+    b.configs.import(b.project.id, withoutRouting, origin, { dryRun: false });
+    expect(b.projects.get(b.project.id)?.profileRouting).toEqual(routing);
+  });
+
   test("un proyecto que no existe es ProjectNotFoundError", () => {
     const a = machine({});
     expect(() => a.configs.export("prj_00000000000000000000000001")).toThrow(ProjectNotFoundError);

@@ -1,0 +1,1 @@
+ALTER TABLE `projects` ADD `profile_routing` text;

@@ -8,6 +8,7 @@ import type { Tracker } from "../tracker/tracker";
 import { storedBinding, TrackerProjectsError, type ProjectBindings } from "../tracker/tracker-projects";
 import type { Trackers } from "../tracker/trackers";
 import type { Repos } from "../repos/repos";
+import type { ProfileRouter } from "./profile-routing";
 import { ProjectNotFoundError, type Projects } from "./projects";
 import { repoOfRun, type IssuePlan } from "./issue-repos";
 import { issueBranch } from "./branch-name";
@@ -21,6 +22,8 @@ export interface RunStarterDeps {
   store: Store;
   defs: Defs;
   projects: Projects;
+  /** El perfil de la corrida: el balanceo del proyecto (`profile-routing.ts`). */
+  profiles: Pick<ProfileRouter, "profileFor">;
   repos: Repos;
   issues: Issues;
   flows: Engine;
@@ -50,7 +53,7 @@ export interface RunStarter {
   start(input: z.output<typeof StartRun>, origin: Origin): Promise<RunView>;
 }
 
-export function createRunStarter({ store, defs, projects, repos, issues, flows, trackers, binding = storedBinding }: RunStarterDeps): RunStarter {
+export function createRunStarter({ store, defs, projects, profiles, repos, issues, flows, trackers, binding = storedBinding }: RunStarterDeps): RunStarter {
   return {
     async start(input, origin) {
       const project = projects.get(input.projectId);
@@ -145,7 +148,7 @@ export function createRunStarter({ store, defs, projects, repos, issues, flows, 
       const runId = flows.start(flow, { type: "issue", id: issue.id }, params, {
         projectId: project.id,
         repoId,
-        profile: project.defaultProfileId ?? undefined,
+        profile: profiles.profileFor(project),
         by: origin,
       });
       return flows.getRun(runId);

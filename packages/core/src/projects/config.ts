@@ -26,9 +26,10 @@ export function createProjectConfigs({ projects, repos, defs }: { projects: Proj
   }
 
   /** Lo que importar puede cambiar, con los repos por nombre (el id no le dice nada a quien lee el diff). */
-  const comparable = (p: Pick<ClankerProject, "defaultFlowId" | "defaultProfileId" | "queueFilter" | "conventions" | "parallel" | "stackOn" | "stackMode" | "maxStackDepth" | "statusMapping" | "flowParams" | "maxCostUsd" | "repos">) => ({
+  const comparable = (p: Pick<ClankerProject, "defaultFlowId" | "defaultProfileId" | "profileRouting" | "queueFilter" | "conventions" | "parallel" | "stackOn" | "stackMode" | "maxStackDepth" | "statusMapping" | "flowParams" | "maxCostUsd" | "repos">) => ({
     defaultFlowId: p.defaultFlowId,
     defaultProfileId: p.defaultProfileId,
+    profileRouting: p.profileRouting,
     repos: p.repos.map(({ repoId, labels }) => ({ repo: repos.get(repoId)?.name ?? repoId, labels })),
     queueFilter: p.queueFilter,
     conventions: p.conventions,
@@ -52,6 +53,7 @@ export function createProjectConfigs({ projects, repos, defs }: { projects: Proj
         trackerAccount: project.trackerAccount,
         defaultFlowId: project.defaultFlowId,
         defaultProfileId: project.defaultProfileId,
+        profileRouting: project.profileRouting,
         repos: project.repos.flatMap(({ repoId, labels }) => {
           const repo = repos.get(repoId);
           return repo ? [{ name: repo.name, remote: repo.remote, labels }] : [];
@@ -115,6 +117,11 @@ export function createProjectConfigs({ projects, repos, defs }: { projects: Proj
         if (defs.resolve("profile", config.defaultProfileId)) patch.defaultProfileId = config.defaultProfileId;
         else unmapped.push({ path: "defaultProfileId", message: `no existe el perfil "${config.defaultProfileId}" en esta máquina: queda el que ya tenía el proyecto.` });
       } else patch.defaultProfileId = null;
+      if (config.profileRouting !== undefined) {
+        const missing = (config.profileRouting ?? []).filter(({ profile }) => !defs.resolve("profile", profile)).map(({ profile }) => profile);
+        if (missing.length === 0) patch.profileRouting = config.profileRouting;
+        else unmapped.push({ path: "profileRouting", message: `no existe${missing.length === 1 ? "" : "n"} ${missing.map((p) => `"${p}"`).join(", ")} en esta máquina: queda el balanceo que ya tenía el proyecto.` });
+      }
 
       const after = comparable({ ...project, ...patch, repos: patch.repos ?? project.repos } as ClankerProject);
       const changes = diffBodies(comparable(project), after);

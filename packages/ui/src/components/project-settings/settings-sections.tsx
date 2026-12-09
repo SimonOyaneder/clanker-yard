@@ -4,6 +4,7 @@ import { useState } from "react"
 import type { RepoRow } from "@/app-data"
 import { Hint, Pill } from "@/components/common"
 import { DefSelect } from "@/components/def-option"
+import { ProfileRoutingEditor } from "@/components/profile-routing-editor"
 import { listsProjects, TrackerProjectPicker } from "@/components/tracker-project-picker"
 import { ChipsInput, Field, Section } from "@/components/settings-form/settings-fields"
 import { Button } from "@/components/ui/button"
@@ -401,7 +402,7 @@ export function FlowSection({
         <Field id="default-flow" label="Flujo por defecto" hint="El que corre una issue si no se pide otro.">
           <DefSelect id="default-flow" size="sm" value={draft.defaultFlowId} defs={selectableFlows(flows, draft.defaultFlowId)} emptyLabel="Sin flujo" onChange={(slug) => update({ defaultFlowId: slug })} />
         </Field>
-        <Field id="default-profile" label="Perfil por defecto" hint="Con el que corren los pasos de agente.">
+        <Field id="default-profile" label="Perfil por defecto" hint="Con el que corren los pasos de agente cuando no rige un balanceo de perfiles (abajo, o el de Ajustes de la app).">
           <DefSelect id="default-profile" size="sm" value={draft.defaultProfileId} defs={profiles} emptyLabel="Sin perfil" onChange={(slug) => update({ defaultProfileId: slug })} />
         </Field>
       </div>
@@ -429,6 +430,31 @@ export function FlowSection({
           </div>
         </div>
       ) : null}
+    </Section>
+  )
+}
+
+export function ProfileRoutingSection({ draft, update, problems, profiles, project }: SectionProps & { profiles: DefRecord[]; project: ClankerProject }) {
+  return (
+    <Section
+      id="profile-routing"
+      title="Balanceo de perfiles"
+      description="Reparte las corridas de este proyecto entre perfiles según cuánto llevas usado de cada plan. Pisa al balanceo de Ajustes de la app; cada corrida elige al empezar y conserva su perfil hasta terminar."
+    >
+      <ProfileRoutingEditor
+        id="project-routing"
+        value={draft.profileRouting}
+        onChange={(profileRouting) => update({ profileRouting })}
+        profiles={profiles}
+        startFrom={draft.defaultProfileId}
+        error={problems.profileRouting}
+        projectId={project.id}
+        emptyText={
+          <>
+            Sin balanceo propio: rige el de Ajustes de la app y, si no hay uno, el perfil por defecto ({draft.defaultProfileId ?? "ninguno"}) de Flujo y parámetros.
+          </>
+        }
+      />
     </Section>
   )
 }

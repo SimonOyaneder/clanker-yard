@@ -28,6 +28,7 @@ const project = (extra: Partial<ClankerProject> = {}): ClankerProject => ({
   trackerAccount: "clanker-yard",
   defaultFlowId: "de-issue-a-pr",
   defaultProfileId: "medio",
+  profileRouting: null,
   repos: [{ repoId: "repo_00000000000000000000000001", labels: ["api"] }],
   queueFilter: {},
   conventions: {},

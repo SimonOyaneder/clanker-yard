@@ -1,5 +1,5 @@
 import { query as sdkQuery } from "@anthropic-ai/claude-agent-sdk";
-import { CodexStatus, type ClaudeMode, type ClaudeStatus, type Connection, type ConnectionProvider, type GitHubAuth, type GitHubDeviceFlow, type GitHubInstallations, type LoginFailure, type Origin } from "@clanker/api";
+import { CodexStatus, type ClaudeMode, ClaudeStatus, type Connection, type ConnectionProvider, type GitHubAuth, type GitHubDeviceFlow, type GitHubInstallations, type LoginFailure, type Origin } from "@clanker/api";
 import { and, asc, eq, ne } from "drizzle-orm";
 import * as z from "zod";
 import { apiKeyCredentials, subscriptionCredentials, type ClaudeCredentials } from "../agents/claude/credentials";
@@ -177,6 +177,13 @@ export interface Connections {
   testClaude(mode: ClaudeMode | undefined, origin: Origin): Promise<ClaudeStatus>;
   testCodex(origin: Origin): Promise<CodexStatus>;
   codexStatus(): CodexStatus | undefined;
+  /**
+   * Lo último que el core sabe del uso de la suscripción de Claude: lo que trajo la última `testClaude` y, después, el
+   * `rate_limit_event` de cada run (`updateClaudeUsage`). `undefined` si nunca llegó, o si los agentes usan una API key
+   * (sin plan que medir).
+   */
+  claudeUsage(): ClaudeStatus["usage"];
+  updateClaudeUsage(usage: NonNullable<ClaudeStatus["usage"]>): void;
   updateCodexUsage(update: RateLimitSnapshot): void;
   markCodexLoginLost(origin: Origin): void;
   /**
@@ -268,6 +275,8 @@ function defaultSleep(ms: number, signal: AbortSignal): Promise<void> {
 
 const CODEX_STATUS_KEY = "codex_status";
 const CodexSnapshot = z.object({ status: CodexStatus, limits: CodexLimits.optional() });
+const CLAUDE_USAGE_KEY = "claude_usage";
+const ClaudeUsage = ClaudeStatus.shape.usage.unwrap();
 
 export function createConnections({ store, secrets, github = {}, githubApp, linear = {}, claude = {}, codex = {}, now = Date.now }: ConnectionsOptions): Connections {
   const githubClients = new Map<string, GitHubClient>();
@@ -280,6 +289,15 @@ export function createConnections({ store, secrets, github = {}, githubApp, line
   let pendingLogin: { cancel(reason: string): Promise<void> } | undefined;
   let pendingDeviceFlow: AbortController | undefined;
   let codexSnapshot = readMetaJson(store.db, CODEX_STATUS_KEY, CodexSnapshot);
+  let claudeUsage = readMetaJson(store.db, CLAUDE_USAGE_KEY, ClaudeUsage);
+
+  function saveClaudeUsage(next: z.infer<typeof ClaudeUsage>): void {
+    const merged = ClaudeUsage.parse({ ...claudeUsage, ...next });
+    const value = JSON.stringify(merged);
+    if (value === JSON.stringify(claudeUsage)) return;
+    store.db.insert(meta).values({ key: CLAUDE_USAGE_KEY, value }).onConflictDoUpdate({ target: meta.key, set: { value } }).run();
+    claudeUsage = merged;
+  }
 
   function saveCodexSnapshot(next: z.infer<typeof CodexSnapshot>, origin: Origin): void {
     next = CodexSnapshot.parse(next);
@@ -650,6 +668,7 @@ export function createConnections({ store, secrets, github = {}, githubApp, line
     async testClaude(requested, origin) {
       const mode = requested ?? (find("claude", CLAUDE_API_KEY_ACCOUNT) ? "api-key" : "subscription");
       const status = await probe(await credentialsFor(mode));
+      if (mode === "subscription" && status.usage) saveClaudeUsage(status.usage);
       if (status.state === "ready" || status.state === "quota_exhausted") {
         writeActive(
           {
@@ -687,6 +706,14 @@ export function createConnections({ store, secrets, github = {}, githubApp, line
 
     codexStatus() {
       return codexSnapshot?.status;
+    },
+
+    claudeUsage() {
+      return find("claude", CLAUDE_API_KEY_ACCOUNT) ? undefined : claudeUsage;
+    },
+
+    updateClaudeUsage(usage) {
+      if (!find("claude", CLAUDE_API_KEY_ACCOUNT)) saveClaudeUsage(usage);
     },
 
     updateCodexUsage(update) {

@@ -25,7 +25,7 @@ import { Learning, LearningFilter, LearningPatch, LearningVerdict, NewLearning }
 import { LegacyImportInput, LegacyImportResult } from "./import";
 import { DayMetrics, DayMetricsFilter, IssueMetrics, MetricsFilter, ModelMetrics, ProjectSummary, ProjectSummaryFilter, RoleMetrics, StepMetrics } from "./metrics";
 import { PackInfo } from "./pack";
-import { ClankerProject, InboxedIssue, NewProject, ProjectConfig, ProjectDefaults, ProjectDefaultsPatch, ProjectImportResult, ProjectUpdate, ToInbox } from "./projects";
+import { ClankerProject, InboxedIssue, NewProject, ProfileChoice, ProjectConfig, ProjectDefaults, ProjectDefaultsPatch, ProjectImportResult, ProjectUpdate, ToInbox } from "./projects";
 import { CachedPr, LocalCommitDiff, LocalPrDetail, LocalPrFile, LocalPrId, LocalPrMetadata, LocalPrPatch, LocalPrUpdate, PrCommitDiff, PrDetail, PrFilter, PrRef, PrState, RepublishInput, RepublishProgress, ReviewInboxRow } from "./prs";
 import { QueueEntry } from "./queue";
 import type { ContractMeta } from "./mcp";
@@ -398,22 +398,26 @@ const projects = {
       annotations: SAFE_EXTERNAL,
     },
   }).input(NewProject).output(ClankerProject),
-  /** Lo que un proyecto nuevo toma si `create` no lo dice: flujo, perfil, corridas en paralelo y tope de gasto. */
+  /**
+   * Lo que un proyecto nuevo toma si `create` no lo dice: flujo, perfil, corridas en paralelo y tope de gasto. Más el
+   * balanceo de perfiles, que rige en vivo sobre los proyectos sin balanceo propio.
+   */
   defaults: base.meta({
     mcp: {
       action: "get_project_defaults",
-      description: "Lee los valores por defecto de un proyecto nuevo: flujo, perfil, cupo de corridas en paralelo y tope de gasto por corrida.",
+      description: "Lee los valores por defecto de un proyecto nuevo (flujo, perfil, cupo de corridas en paralelo y tope de gasto por corrida) y el balanceo de perfiles global (`profileRouting`).",
       annotations: READ_ONLY,
     },
   }).output(ProjectDefaults),
   /**
    * Cambia los defaults de proyectos nuevos; lo que no se pasa no cambia. Rige en el próximo `create`, sin
-   * reiniciar el core, y no toca proyectos existentes. `BAD_REQUEST` si el flujo o el perfil no existen.
+   * reiniciar el core, y no toca proyectos existentes, salvo `profileRouting`: rige desde la próxima corrida de cada
+   * proyecto sin balanceo propio. `BAD_REQUEST` si el flujo o algún perfil no existen.
    */
   setDefaults: base.meta({
     mcp: {
       action: "set_project_defaults",
-      description: "Cambia los valores por defecto de proyectos nuevos. Solo se guardan los campos presentes; los proyectos existentes no cambian.",
+      description: "Cambia los valores por defecto de proyectos nuevos. Solo se guardan los campos presentes; los proyectos existentes no cambian, salvo `profileRouting` (el balanceo de perfiles: lista ordenada de `{ profile, maxUsage }`), que rige desde la próxima corrida de cada proyecto sin balanceo propio.",
       annotations: SAFE_IDEMPOTENT,
     },
   }).input(ProjectDefaultsPatch).output(ProjectDefaults),
@@ -530,6 +534,21 @@ const projects = {
     })
     .input(z.object({ id: ProjectId }))
     .output(z.array(QueueEntry)),
+  /**
+   * El perfil con que empezaría ahora una corrida del proyecto según el balanceo (`profileRouting`) y el uso que el
+   * core conoce de cada plan; sin `id`, el del balanceo de Ajustes. No lanza nada ni consulta a los proveedores.
+   * `NOT_FOUND` si el proyecto no existe.
+   */
+  profileChoice: base
+    .meta({
+      mcp: {
+        action: "profile_choice",
+        description: "Dice qué perfil usaría ahora una corrida nueva de un proyecto según su balanceo de perfiles y el uso conocido de cada plan (Claude, Codex), y por qué. Sin `id`, el balanceo de Ajustes. No consulta a los proveedores.",
+        annotations: READ_ONLY,
+      },
+    })
+    .input(z.object({ id: ProjectId.optional() }).default({}))
+    .output(ProfileChoice),
   /**
    * Totales, rondas y costo por rol de las corridas cerradas del proyecto, por el instante en que cerraron:
    * `from`, `to` e `imported` acotan como en `metrics.*`. `NOT_FOUND` si no existe.

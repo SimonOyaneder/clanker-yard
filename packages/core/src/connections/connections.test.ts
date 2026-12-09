@@ -262,6 +262,21 @@ describe("claude", () => {
     await expect(claude.token("claude", "subscription")).rejects.toThrow(/no guarda ningún token/);
   });
 
+  test("guarda el uso de la suscripción que trae la prueba y el de cada run, y con API key no hay uso que medir", async () => {
+    const limits = msg({ type: "rate_limit_event", rate_limit_info: { status: "allowed", utilization: 0.3, rateLimitType: "seven_day" } });
+    const claude = connectionsWith(withClaude({ replies: [[init(), limits, pong], [init("ANTHROPIC_API_KEY"), pong]] }));
+    expect(claude.claudeUsage()).toBeUndefined();
+
+    await claude.testClaude(undefined, "ui");
+    claude.updateClaudeUsage({ fiveHour: { utilization: 0.8 } });
+
+    expect(claude.claudeUsage()).toEqual({ sevenDay: { utilization: 0.3 }, fiveHour: { utilization: 0.8 } });
+    // Sobrevive a un core nuevo sobre la misma base.
+    expect(connectionsWith(withClaude({ replies: [] })).claudeUsage()).toEqual({ sevenDay: { utilization: 0.3 }, fiveHour: { utilization: 0.8 } });
+    await claude.setClaudeApiKey(KEY, "ui");
+    expect(claude.claudeUsage()).toBeUndefined();
+  });
+
   test("sin claude instalado la respuesta lo dice y no queda ninguna cuenta", async () => {
     const claude = connectionsWith(withClaude({ installed: false, replies: [] }));
 

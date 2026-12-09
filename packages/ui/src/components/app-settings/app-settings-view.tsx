@@ -1,7 +1,7 @@
 import type { DefRecord, Lanes, PackInfo, ProjectDefaults, Repo } from "@clanker/api"
 import { useCallback, useMemo, useState } from "react"
 import { useAppData } from "@/app-data"
-import { AdvancedSection, DefaultsSection, LanesSection, PacksSection, ReviewSettings } from "@/components/app-settings/app-settings-sections"
+import { AdvancedSection, DefaultsSection, LanesSection, PacksSection, ProfileRoutingSection, ReviewSettings } from "@/components/app-settings/app-settings-sections"
 import { SaveBar, useSaveShortcut } from "@/components/settings-form/settings-fields"
 import { SettingsNav, type SettingsNavItem } from "@/components/settings-form/settings-nav"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -17,6 +17,7 @@ const NAV: SettingsNavItem[] = [
   { id: "reviews", label: "Reviews automáticas" },
   { id: "packs", label: "Packs" },
   { id: "defaults", label: "Proyectos nuevos" },
+  { id: "profile-routing", label: "Balanceo de perfiles" },
   { id: "advanced", label: "Avanzado" },
 ]
 
@@ -91,7 +92,7 @@ function AppSettingsForm({ lanes, packs, repos, defaults, flows, profiles, info,
     if (!edit || saving || problemCount) return
     setSaving(true)
     const failure = await undoable(
-      `Proyectos nuevos guardados: ${Object.keys(patch).map((f) => DEFAULTS_FIELD_LABELS[f as keyof typeof DEFAULTS_FIELD_LABELS]).join(", ")}`,
+      `Ajustes guardados: ${Object.keys(patch).map((f) => DEFAULTS_FIELD_LABELS[f as keyof typeof DEFAULTS_FIELD_LABELS]).join(", ")}`,
       () => appData.setProjectDefaults(patch),
       () => appData.setProjectDefaults(undoDefaults(defaults, patch)).then(onChanged),
     )
@@ -112,11 +113,12 @@ function AppSettingsForm({ lanes, packs, repos, defaults, flows, profiles, info,
           <ReviewSettings repos={repos} />
           <PacksSection packs={packs} repos={repos} onChanged={onChanged} />
           <DefaultsSection draft={draft} update={update} problems={problems} flows={flows} profiles={profiles} />
+          <ProfileRoutingSection draft={draft} update={update} problems={problems} profiles={profiles} />
           <AdvancedSection info={info} />
 
           {edit ? (
             <SaveBar
-              message={saveError ?? (problemCount ? `${problemCount === 1 ? "Un campo necesita" : `${problemCount} campos necesitan`} corrección para guardar. Está marcado arriba.` : "Cambios sin guardar en proyectos nuevos.")}
+              message={saveError ?? (problemCount ? `${problemCount === 1 ? "Un campo necesita" : `${problemCount} campos necesitan`} corrección para guardar. Está marcado arriba.` : "Cambios sin guardar en proyectos nuevos o en el balanceo de perfiles.")}
               error={problemCount > 0 || saveError !== null}
               alert={saveError !== null}
               saving={saving}

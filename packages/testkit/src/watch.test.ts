@@ -148,7 +148,7 @@ beforeEach(async () => {
     },
     now: () => clock,
   });
-  stopTriggers = startTriggers({ store, defs, projects: { get: () => undefined }, repos, flows, errors });
+  stopTriggers = startTriggers({ store, defs, projects: { get: () => undefined }, profiles: { profileFor: (project) => project?.defaultProfileId ?? undefined }, repos, flows, errors });
   watch = createWatch({
     syncInbox,
     store,

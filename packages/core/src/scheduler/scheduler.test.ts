@@ -3,6 +3,7 @@ import { trackersByKind } from "../tracker/trackers";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { harness as createHarness, type HarnessHome } from "../testing/flows-harness";
 import { createProjects } from "../projects/projects";
+import { createProfileRouter } from "../projects/profile-routing";
 import { createRunStarter } from "../projects/start-run";
 import { createIssues } from "../tracker/issues";
 import { createLocalTracker } from "../tracker/local";
@@ -13,6 +14,8 @@ import { createLaneSettings } from "./lanes";
 import { createProjectQueue, type ProjectQueue } from "./project-queue";
 import { createScheduler, IssueNotReadyError, SCHEDULER_TICK_MS, type Breakers, type SchedulerDeps } from "./scheduler";
 import { seedPr } from "../testing/pull-requests";
+import { runs } from "../store/schema";
+import { eq } from "drizzle-orm";
 
 /** `vi.waitFor` con holgura: la suite entera corre en paralelo y un tick puede tardar más de 1 s. */
 const until = (check: () => unknown) => vi.waitFor(check, { timeout: 10_000 });
@@ -36,13 +39,15 @@ interface Options {
   rebaseStaleRoots?: SchedulerDeps["rebaseStaleRoots"];
   /** Los runtimes del perfil de cada proyecto; por defecto solo `fake`. */
   runtimesOf?: SchedulerDeps["runtimesOf"];
+  /** El % usado de cada plan que ve el balanceo de perfiles; por defecto nada medido. */
+  usage?: Record<string, number>;
 }
 
 /**
  * El Scheduler sobre el motor de flujos real, un tracker local y acciones que esperan a que el test las suelte.
  * Cada issue corre `dev`: `check` estaciona (gate) las issues de `parkFirst` y `work` espera a `release`.
  */
-function setup({ parallel = 1, lanes: initial, breakers, claim, reopen, dependsOn, workspaces, rebaseStaleRoots, runtimesOf = () => ["fake"] }: Options = {}) {
+function setup({ parallel = 1, lanes: initial, breakers, claim, reopen, dependsOn, workspaces, rebaseStaleRoots, runtimesOf = () => ["fake"], usage = {} }: Options = {}) {
   const h = createHarness({ persist: true, reopen, laneCapacity: () => lanes.capacity() });
   cleanups.push(h.cleanup);
   const lanes = createLaneSettings({ store: h.store });
@@ -91,7 +96,8 @@ function setup({ parallel = 1, lanes: initial, breakers, claim, reopen, dependsO
       return dependsOn ? entries.map((entry) => (entry.state === "ready" ? { ...entry, dependsOn } : entry)) : entries;
     },
   };
-  const realRuns = createRunStarter({ store: h.store, defs: h.defs, projects, repos, issues, flows: h.flows, trackers });
+  const profiles = createProfileRouter({ defs: h.defs, projects, runtimeOf: (requested) => requested ?? "fake", usage: () => usage, runtimeBlocked: () => false });
+  const realRuns = createRunStarter({ store: h.store, defs: h.defs, projects, profiles, repos, issues, flows: h.flows, trackers });
   /** Lo que el Scheduler le pidió a `runs.start`. */
   const starts: Parameters<typeof realRuns.start>[0][] = [];
   const scheduler = createScheduler({
@@ -125,6 +131,26 @@ function setup({ parallel = 1, lanes: initial, breakers, claim, reopen, dependsO
   const working = (issue: CachedIssue) => until(() => expect(open.has(runOf(issue)?.id as RunId)).toBe(true));
   return { ...h, starts, lanes, parkFirst, issues, projects, projectId, scheduler, create, runOf, status, finish, abandon, events, resolveGate, working, local };
 }
+
+describe("balanceo de perfiles", () => {
+  test("cada corrida que lanza la cola fija el perfil que el balanceo elige con el uso de ese momento", async () => {
+    const usage: Record<string, number> = { "claude-sdk": 85 };
+    const h = setup({ parallel: 2, usage });
+    const claude = h.defs.save({ kind: "profile", slug: "claude", scope: "user", body: { roles: { dev: { runtime: "claude-sdk", model: "sonnet" } } }, source: "ui" });
+    const codex = h.defs.save({ kind: "profile", slug: "codex", scope: "user", body: { roles: { dev: { runtime: "codex", model: "gpt-5.5" } } }, source: "ui" });
+    h.projects.update(h.projectId, { profileRouting: [{ profile: "claude", maxUsage: 80 }, { profile: "codex", maxUsage: null }] }, "ui");
+    const first = await h.create("con Claude al 85 %");
+
+    await h.scheduler.tick();
+    usage["claude-sdk"] = 30;
+    const second = await h.create("con Claude al 30 %");
+    await h.scheduler.tick();
+
+    const profileOf = (issue: CachedIssue) => h.store.db.select({ id: runs.profileDefId }).from(runs).where(eq(runs.id, h.runOf(issue)!.id)).get()?.id;
+    expect(profileOf(first)).toBe(codex.id);
+    expect(profileOf(second)).toBe(claude.id);
+  });
+});
 
 describe("lanzar issues por carril", () => {
   test("lanza las issues ready en el orden de la cola hasta llenar el parallel del proyecto", async () => {

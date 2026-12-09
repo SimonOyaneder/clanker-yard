@@ -537,6 +537,22 @@ describe("estados de fallo", () => {
     expect(result.status).toBe("success");
   });
 
+  test("con suscripción avisa el uso de cada rate_limit_event; con API key no", async () => {
+    const script = () => [
+      init(),
+      message({ type: "rate_limit_event", rate_limit_info: { status: "allowed", utilization: 0.42, resetsAt: 1_794_931_200, rateLimitType: "five_hour" } }),
+      success(),
+    ];
+    const seen: unknown[] = [];
+    const subscription = createClaudeRuntime({ credentials: async () => credentials, home, query: fakeQuery(script()).query, baseEnv: { PATH: "/usr/bin", HOME: "/Users/x" }, onUsage: (u) => seen.push(u) });
+    const apiKey = createClaudeRuntime({ credentials: async () => apiKeyCredentials("sk-x", { executable: "/bin/claude" }), home, query: fakeQuery(script()).query, baseEnv: { PATH: "/usr/bin", HOME: "/Users/x" }, onUsage: (u) => seen.push(u) });
+
+    await (await subscription.start(spec())).result;
+    await (await apiKey.start(spec())).result;
+
+    expect(seen).toEqual([{ fiveHour: { utilization: 0.42, resetsAt: 1_794_931_200_000 } }]);
+  });
+
   test("los topes del SDK conservan su estado", async () => {
     const turns = await resultOf([init(), message({ type: "result", subtype: "error_max_turns", is_error: true, errors: [], total_cost_usd: 0.1, modelUsage: {} })]);
     const budget = await resultOf([init(), message({ type: "result", subtype: "error_max_budget_usd", is_error: true, errors: [], total_cost_usd: 0.1, modelUsage: {} })]);
