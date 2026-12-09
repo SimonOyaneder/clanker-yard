@@ -606,8 +606,16 @@ export function createWorkspaces(opts: WorkspacesOptions): Workspaces {
           "(¿otra branch con el mismo nombre en otras mayúsculas?). Elige otro nombre.",
       );
     }
-    const hasRemote = await hasOrigin(cfg);
-    if (hasRemote) await git(cfg.path, ["fetch", REMOTE], pickEnv(USER_REMOTE_ENV));
+    // Con remoto de GitHub, el fetch va con el token de la cuenta (como `fetchRepo`, ya bajo el lock del repo): el
+    // `origin` del checkout puede no tener credenciales, como en un core en modo servidor. Sin él, el `origin` del
+    // usuario con sus credenciales (SSH).
+    const github = remote && cfg.remote ? { cwd: cfg.path, url: cfg.remote.url, account: cfg.remote.account } : undefined;
+    const hasRemote = github !== undefined || (await hasOrigin(cfg));
+    if (github) {
+      if ((await remote!.fetch(github)) === "unauthorized") throw githubUnauthorized(github.account, `traer ${cfg.path}`);
+    } else if (hasRemote) {
+      await git(cfg.path, ["fetch", REMOTE], pickEnv(USER_REMOTE_ENV));
+    }
     const baseSha = await resolveBase(cfg, row.baseRef);
     const localExists = await refExists(cfg, `refs/heads/${row.branch}`);
     const remoteExists = hasRemote && (await refExists(cfg, `refs/remotes/${REMOTE}/${row.branch}`));

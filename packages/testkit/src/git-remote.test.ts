@@ -211,9 +211,12 @@ describe("push", () => {
   });
 
   test("un 401 deja la conexión revocada, emite connection.changed y no reintenta", async () => {
-    await setup("otro-token");
+    await setup();
     const lease = await acquire();
     await commit(lease, "feat: one");
+    // GitHub dejó de aceptar el token después de tomar el worktree.
+    await connections.connect({ provider: "github", account: ACCOUNT, scopes: [], token: "otro-token" }, "core");
+    const before = server!.authorizations.length;
 
     expect(await workspaces.push(lease)).toBe("unauthorized");
 
@@ -221,7 +224,7 @@ describe("push", () => {
     const changes = store.events.since(0).filter((e) => e.type === "connection.changed");
     expect(changes.at(-1)?.payload).toEqual({ provider: "github", account: ACCOUNT, status: "revoked" });
     // Git manda las credenciales una sola vez; no se intenta con otras ni se repite.
-    expect(server!.authorizations).toHaveLength(1);
+    expect(server!.authorizations).toHaveLength(before + 1);
     expect(savedRemoteSha()).toBeNull();
   });
 
@@ -263,10 +266,9 @@ describe("el token solo va al remoto del ticket", () => {
     const other = await startGitHttpServer(repo.remoteDir!, { user: ACCOUNT, password: TOKEN });
     try {
       repo.git("config", `url.${other.url}.insteadOf`, server!.url);
-      const lease = await acquire();
-      await commit(lease, "feat: one");
 
-      await expect(workspaces.push(lease)).rejects.toThrow(/el ticket es para/);
+      // El fetch de acquire ya va con el ticket: falla antes de mandar el token a otro host.
+      await expect(acquire()).rejects.toThrow(/el ticket es para/);
 
       expect(other.authorizations.join("\n")).not.toContain(Buffer.from(`${ACCOUNT}:${TOKEN}`).toString("base64"));
     } finally {
@@ -332,6 +334,21 @@ describe("fetch", () => {
     expect(Buffer.from(server!.authorizations.at(-1)!.replace("Basic ", ""), "base64").toString()).toBe(
       `${ACCOUNT}:${TOKEN}`,
     );
+  });
+
+  test("acquire trae con el token aunque el origin del checkout no tenga credenciales, como en un servidor", async () => {
+    await setup();
+    // Un clon de `repos.clone`: origin es la URL pública, sin credenciales ni forma de llegar.
+    repo.git("remote", "set-url", "origin", "https://github.invalid/octocat/secret-project.git");
+    // Alguien mergeó a main en GitHub: solo un fetch real lo ve, el checkout local no lo tiene.
+    const bare = ["--git-dir", repo.remoteDir!];
+    const theirs = repo.git(...bare, "commit-tree", "main^{tree}", "-p", "main", "-m", "chore: merged elsewhere");
+    repo.git(...bare, "update-ref", "refs/heads/main", theirs);
+
+    const lease = await acquire();
+
+    expect(lease.baseSha).toBe(theirs);
+    expect(Buffer.from(server!.authorizations.at(-1)!.replace("Basic ", ""), "base64").toString()).toBe(`${ACCOUNT}:${TOKEN}`);
   });
 
   test("un 401 en el fetch también deja la conexión revocada", async () => {

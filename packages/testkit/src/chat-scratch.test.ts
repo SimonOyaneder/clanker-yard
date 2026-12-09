@@ -81,6 +81,8 @@ beforeEach(async () => {
   workspaces = workspaceService();
   scratch = service();
   lease = await workspaces.acquire({ repo: repoId, branch: "pr", base: "main", runId: newId("run") });
+  // El fetch de acquire es de la corrida del PR, no del borrador: los tests cuentan solo los del borrador.
+  fetch.mockClear();
   leaseActive = true;
   writeFileSync(join(lease.path, "pr.txt"), "trabajo de otra corrida\n");
   repo.git("-C", lease.path, "add", "pr.txt");

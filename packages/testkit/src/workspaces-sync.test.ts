@@ -122,7 +122,8 @@ describe("workspace.syncBase", () => {
     const result = await workspaces.syncBase(lease);
 
     expect(result).toEqual({ outcome: "same", baseSha: lease.baseSha });
-    expect(fetches).toBe(1);
+    // Uno de acquire y uno de syncBase, los dos con el token de la cuenta.
+    expect(fetches).toBe(2);
     expect(read(lease, "a.txt")).toBe("a1\nmine\na3\n");
     expect(repo.git("for-each-ref", "refs/clanker")).toBe("");
   });
