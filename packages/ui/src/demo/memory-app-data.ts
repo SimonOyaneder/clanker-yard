@@ -685,7 +685,15 @@ export function createMemoryAppData(now = Date.now()): AppData & ChatData {
       if (found.origin === "factory") throw new Error(`El pack "${packId}" viene con la app: no se puede quitar.`)
       packsStore = packsStore.filter((p) => p.id !== packId)
     },
-    coreInfo: async () => ({ dataDir: "/Users/ana/Library/Application Support/Clanker Yard", linearClientId: "60358f9aaddae2ba3a9c09e1419c2579", githubApp: false }),
+    coreInfo: async () => ({ dataDir: "/Users/ana/Library/Application Support/Clanker Yard", linearClientId: "60358f9aaddae2ba3a9c09e1419c2579", githubApp: false, publicUrl: null }),
+    // Un core local no tiene dispositivos: la sección de Ajustes solo aparece en modo servidor.
+    devices: async () => ({ devices: [], pending: [] }),
+    approvePairing: async (code) => {
+      throw new Error(`El core de ejemplo no está en modo servidor: no hay una solicitud ${code}.`)
+    },
+    revokeDevice: async (id) => {
+      throw new Error(`No hay un dispositivo ${id}.`)
+    },
     breakers: async () => breakers.map((b) => ({ ...b })),
     retryBreaker: async (scope) => {
       const at = breakers.findIndex((b) => b.scope === scope)

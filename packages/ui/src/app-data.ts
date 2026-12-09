@@ -1,5 +1,8 @@
 import type {
   AgentSessionId,
+  Device,
+  DeviceId,
+  PendingPairing,
   ArtifactHash,
   Breaker,
   CachedIssue,
@@ -124,8 +127,14 @@ export interface AppData extends Partial<ChatData> {
   installPack(path: string): Promise<PackInfo>
   /** Quita un pack instalado; uno que viene con la app no se puede quitar. */
   removePack(id: string): Promise<void>
-  /** Dónde guarda el core sus datos, con qué client_id de Linear se conecta y si tiene configurada la GitHub App. */
-  coreInfo(): Promise<{ dataDir: string; linearClientId: string; githubApp: boolean }>
+  /** Dónde guarda el core sus datos, con qué client_id de Linear se conecta, si tiene la GitHub App y su URL en modo servidor (`null` si es local). */
+  coreInfo(): Promise<{ dataDir: string; linearClientId: string; githubApp: boolean; publicUrl: string | null }>
+  /** Los dispositivos emparejados con el core en modo servidor y las solicitudes que esperan aprobación. */
+  devices(): Promise<{ devices: Device[]; pending: PendingPairing[] }>
+  /** Aprueba desde la app la solicitud de emparejamiento `code`. */
+  approvePairing(code: string): Promise<Device>
+  /** Revoca un dispositivo: su llave deja de valer al instante. */
+  revokeDevice(id: DeviceId): Promise<void>
   /** Los circuit breakers abiertos: qué está en pausa y cuándo se vuelve a probar. */
   breakers(): Promise<Breaker[]>
   /** Prueba ya el breaker de `scope`: devuelve el breaker si sigue abierto, o `null` si se cerró. */

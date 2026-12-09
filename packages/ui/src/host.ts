@@ -13,6 +13,7 @@ export type MenuAction =
   | "go-reviews"
   | "go-inbox"
   | "go-learnings"
+  | "connection"
 
 export type Theme = "system" | "light" | "dark"
 export type Unsubscribe = () => void
@@ -23,15 +24,42 @@ export type CoreState =
   | { status: "live"; version: string }
   | { status: "down"; reason: string }
 
-// El core local que el host lanza y vigila. Solo existe donde hay un core propio (Electron); en el
-// navegador de desarrollo o en una web contra un core remoto no aplica y `Host.core` falta.
+// El core que el host vigila: el local que lanza Electron, o el de un servidor al que se conectó. En el
+// navegador de desarrollo no aplica y `Host.core` falta.
 export interface CoreLink {
   state(): CoreState
   // Cada cambio de `state()`; el valor anterior no se repite.
   subscribe(cb: () => void): Unsubscribe
-  // Relanza el core caído.
+  // Relanza el core caído, o vuelve a intentar conectarse al servidor.
   retry(): void
-  openLogs(): void
+  // Abre el log del core; falta con un core remoto, cuyo log está en el servidor.
+  openLogs?(): void
+}
+
+// A qué core habla la app: el local o uno en modo servidor (`docs/server.md`), por su URL.
+export type CoreTarget = { mode: "local" } | { mode: "remote"; url: string; name: string }
+
+// Un emparejamiento con un core en modo servidor: se pide, una persona lo aprueba con el código y la app se conecta.
+export type PairingState =
+  | { status: "idle" }
+  | { status: "requesting"; url: string }
+  | { status: "waiting"; url: string; code: string; expiresAt: number }
+  | { status: "failed"; message: string }
+
+export interface ConnectionState {
+  target: CoreTarget
+  pairing: PairingState
+}
+
+// Elegir el core: emparejar la app con un servidor o volver al local. Cambiar de core recarga la ventana.
+export interface ConnectionLink {
+  state(): ConnectionState
+  subscribe(cb: () => void): Unsubscribe
+  // Pide el emparejamiento con el core de `url` como `name`; el avance llega por `state().pairing`.
+  pair(input: { url: string; name: string }): void
+  cancelPairing(): void
+  // Vuelve al core local. Falta donde no hay uno (una web servida por el core).
+  useLocal?(): void
 }
 
 // A dónde lleva un click en una notificación o un link profundo: un proyecto (y quizá una issue) o una decisión de la bandeja.
@@ -41,12 +69,15 @@ export type NavTarget = { slug: string; issueId?: string } | { decisionId: strin
 // entra por `AppData`.
 export interface Host {
   core?: CoreLink
+  // A qué core se conecta la app y cómo cambiarlo; falta donde no se elige (el navegador de desarrollo).
+  connection?: ConnectionLink
   onMenu(cb: (action: MenuAction) => void): Unsubscribe
   // Clicks en notificaciones y links profundos.
   onNavigate(cb: (target: NavTarget) => void): Unsubscribe
   notify(n: { title: string; body: string; target?: NavTarget }): void
   openExternal(url: string): void
-  openInEditor(path: string): void
+  // Abre una ruta del core en el editor; falta si el core no está en este computador.
+  openInEditor?(path: string): void
   // El selector nativo de carpetas: la ruta elegida o `null` si se cancela. Falta donde el host no tiene uno (navegador).
   pickDirectory?(): Promise<string | null>
   // La UI siempre sigue `prefers-color-scheme`; el host decide qué valor tiene.

@@ -9,6 +9,8 @@ import { useLive, useLiveQuery } from "@/hooks/use-live"
 import { DEFAULTS_FIELD_LABELS, type DefaultsDraft, defaultsPatch, defaultsProblems, draftOfDefaults, sameDefaults, undoDefaults } from "@/lib/app-settings"
 import { undoable } from "@/lib/undoable"
 import { PageLoadError } from "@/components/page-load-error"
+import { ConnectionSection, DevicesSection } from "@/components/app-settings/devices-section"
+import { useHost } from "@/host"
 
 const NAV: SettingsNavItem[] = [
   { id: "lanes", label: "Carriles" },
@@ -16,6 +18,13 @@ const NAV: SettingsNavItem[] = [
   { id: "packs", label: "Packs" },
   { id: "defaults", label: "Proyectos nuevos" },
   { id: "advanced", label: "Avanzado" },
+]
+
+// Conexión, si el host deja elegir el core, y Dispositivos, si el core está en modo servidor, van primero.
+const navFor = (connection: boolean, server: boolean): SettingsNavItem[] => [
+  ...(connection ? [{ id: "connection", label: "Conexión al core" }] : []),
+  ...(server ? [{ id: "devices", label: "Dispositivos" }] : []),
+  ...NAV,
 ]
 
 // Ajustes de la app: lo que no es de un proyecto. Misma página que los Ajustes de un proyecto (índice, secciones y
@@ -54,11 +63,12 @@ interface Loaded {
   defaults: ProjectDefaults
   flows: DefRecord[]
   profiles: DefRecord[]
-  info: { dataDir: string; linearClientId: string }
+  info: { dataDir: string; linearClientId: string; publicUrl: string | null }
 }
 
 function AppSettingsForm({ lanes, packs, repos, defaults, flows, profiles, info, onChanged }: Loaded & { onChanged: () => void }) {
   const appData = useAppData()
+  const host = useHost()
   const base = useMemo(() => draftOfDefaults(defaults), [defaults])
   // `edit` es lo que la persona cambió; sin cambios se ve lo que guardó el core.
   const [edit, setEdit] = useState<DefaultsDraft | null>(null)
@@ -94,8 +104,10 @@ function AppSettingsForm({ lanes, packs, repos, defaults, flows, profiles, info,
   return (
     <div className="@container w-full">
       <div className="mx-auto flex max-w-[1108px] flex-col gap-4 @4xl:flex-row @4xl:gap-8">
-        <SettingsNav items={NAV} />
+        <SettingsNav items={navFor(host.connection !== undefined, info.publicUrl !== null)} />
         <div className="@container flex max-w-[900px] min-w-0 flex-1 flex-col gap-4">
+          {host.connection ? <ConnectionSection link={host.connection} /> : null}
+          {info.publicUrl !== null ? <DevicesSection publicUrl={info.publicUrl} /> : null}
           <LanesSection lanes={lanes} />
           <ReviewSettings repos={repos} />
           <PacksSection packs={packs} repos={repos} onChanged={onChanged} />

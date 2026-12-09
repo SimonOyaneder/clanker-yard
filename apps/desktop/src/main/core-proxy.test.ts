@@ -1,7 +1,8 @@
 import { createServer, type IncomingHttpHeaders, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, test } from "vitest";
-import { createCoreProxy, windowCoreState } from "./core-proxy";
+import { windowCoreState } from "./core-backend";
+import { createCoreProxy } from "./core-proxy";
 
 // Un "core" mínimo: guarda lo que le llega y responde lo que le diga cada test.
 let server: Server | undefined;
@@ -37,7 +38,7 @@ const request = (path: string, init: RequestInit = {}) => new Request(`clanker-c
 describe("createCoreProxy", () => {
   test("agrega el token, el origin de la UI y la ruta, y descarta el Origin del navegador", async () => {
     const { port, seen } = await fakeCore((res) => res.writeHead(200, { "content-type": "application/json" }).end('{"ok":true}'));
-    const proxy = createCoreProxy({ endpoint: () => ({ port, token: "tok" }), uiKey: "llave" });
+    const proxy = createCoreProxy({ endpoint: () => ({ base: `http://127.0.0.1:${port}`, token: "tok", uiKey: "llave" }) });
 
     const res = await proxy(
       request("/rpc/runs/get?x=1", {
@@ -55,9 +56,19 @@ describe("createCoreProxy", () => {
     expect(seen[0]!.headers.origin).toBeUndefined();
   });
 
+  test("hacia un servidor va solo la llave del dispositivo, sin la llave de la app", async () => {
+    const { port, seen } = await fakeCore((res) => res.writeHead(200).end());
+    const proxy = createCoreProxy({ endpoint: () => ({ base: `http://127.0.0.1:${port}`, token: "llave-del-dispositivo" }) });
+
+    await proxy(request("/rpc/system/health", { method: "POST", headers: { "x-clanker-origin": "ui", "x-clanker-ui-key": "inventada" } }));
+
+    expect(seen[0]!.headers).toMatchObject({ authorization: "Bearer llave-del-dispositivo", "x-clanker-origin": "ui" });
+    expect(seen[0]!.headers["x-clanker-ui-key"]).toBeUndefined();
+  });
+
   test("contesta el preflight sin tocar el core", async () => {
     const { port, seen } = await fakeCore((res) => res.end());
-    const proxy = createCoreProxy({ endpoint: () => ({ port, token: "tok" }), uiKey: "llave" });
+    const proxy = createCoreProxy({ endpoint: () => ({ base: `http://127.0.0.1:${port}`, token: "tok", uiKey: "llave" }) });
 
     const res = await proxy(request("/rpc/projects/list", { method: "OPTIONS", headers: { "access-control-request-headers": "authorization, x-clanker-origin" } }));
 
@@ -67,13 +78,13 @@ describe("createCoreProxy", () => {
   });
 
   test("con el core caído responde 503 con un mensaje, y 502 si el puerto ya no escucha", async () => {
-    const down = await createCoreProxy({ endpoint: () => undefined, uiKey: "llave" })(request("/rpc/projects/list", { method: "POST" }));
+    const down = await createCoreProxy({ endpoint: () => undefined })(request("/rpc/projects/list", { method: "POST" }));
     expect(down.status).toBe(503);
     expect(await down.text()).toMatch(/core no está disponible/);
 
     const { port } = await fakeCore((res) => res.end());
     server!.close();
-    const gone = await createCoreProxy({ endpoint: () => ({ port, token: "tok" }), uiKey: "llave" })(request("/rpc/projects/list", { method: "POST" }));
+    const gone = await createCoreProxy({ endpoint: () => ({ base: `http://127.0.0.1:${port}`, token: "tok", uiKey: "llave" }) })(request("/rpc/projects/list", { method: "POST" }));
     expect(gone.status).toBe(502);
   });
 
@@ -85,7 +96,7 @@ describe("createCoreProxy", () => {
       res.write("data: uno\n\n");
       res.on("close", closed);
     });
-    const proxy = createCoreProxy({ endpoint: () => ({ port, token: "tok" }), uiKey: "llave" });
+    const proxy = createCoreProxy({ endpoint: () => ({ base: `http://127.0.0.1:${port}`, token: "tok", uiKey: "llave" }) });
     const abort = new AbortController();
 
     const res = await proxy(request("/rpc/events/stream", { method: "POST", signal: abort.signal }));
@@ -101,8 +112,8 @@ describe("createCoreProxy", () => {
 });
 
 describe("windowCoreState", () => {
-  test("al core vivo le saca el token, el puerto y el bootId: la ventana solo sabe que está vivo", () => {
-    const live = { status: "live", version: "1.2.3", port: 4321, token: "secreto", bootId: "boot_1" } as const;
+  test("al core vivo le saca las credenciales, la base y el bootId: la ventana solo sabe que está vivo", () => {
+    const live = { status: "live", version: "1.2.3", bootId: "boot_1", endpoint: { base: "http://127.0.0.1:4321", token: "secreto", uiKey: "llave" } } as const;
     expect(windowCoreState(live)).toStrictEqual({ status: "live", version: "1.2.3" });
     expect(windowCoreState({ status: "down", reason: "salió" })).toStrictEqual({ status: "down", reason: "salió" });
   });

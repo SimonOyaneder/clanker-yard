@@ -2,12 +2,16 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { clankerDirs, isolatedUiKey } from "@clanker/api/node";
-import type { MenuAction, Theme } from "@clanker/ui";
+import type { ConnectionState, MenuAction, Theme } from "@clanker/ui";
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, protocol, safeStorage, shell } from "electron";
 import { linkCli } from "./cli-link";
 import { coreEntry } from "./core-entry";
-import { CORE_SCHEME, createCoreProxy, windowCoreState } from "./core-proxy";
+import { type CoreBackend, localBackend, windowCoreState } from "./core-backend";
+import { CORE_SCHEME, createCoreProxy } from "./core-proxy";
 import { createCoreSupervisor, type CoreSupervisor } from "./core-supervisor";
+import { createConnectionStore, type ConnectionStore, type SavedTarget } from "./connection-store";
+import { createPairing, type Pairing } from "./pairing";
+import { createRemoteCore } from "./remote-core";
 import { isE2E } from "./e2e";
 import { registerHostIpc } from "./host-ipc";
 import { loginEnv } from "./login-env";
@@ -33,8 +37,15 @@ app.setPath("userData", path.join(dirs.dataDir, "desktop"));
 const prefs = createPrefs(path.join(app.getPath("userData"), "prefs.json"));
 
 // Se arman al estar `ready`: `safeStorage` (la llave de la app) no está antes.
-let supervisor: CoreSupervisor;
 let uiKey: string;
+// El core local; solo existe mientras la app usa el core de este computador.
+let supervisor: CoreSupervisor | undefined;
+// El core con el que habla la ventana: el local (`supervisor`) o uno en modo servidor (`docs/server.md`).
+let backend: CoreBackend | undefined;
+let offBackend: () => void = () => {};
+let target: SavedTarget = { mode: "local" };
+let connections: ConnectionStore;
+let pairing: Pairing;
 
 // La ventana llama a la API del core por `clanker-core://`: el proxy pone el token y el puerto vigentes.
 // El esquema se declara antes de `ready`.
@@ -59,10 +70,57 @@ function openLogs(): void {
   void shell.openPath(existsSync(log) ? log : dirs.logDir);
 }
 
-// "Salir y detener agentes": el cierre normal de la app no toca el core.
+const connectionState = (): ConnectionState => ({
+  target: target.mode === "local" ? { mode: "local" } : { mode: "remote", url: target.url, name: target.name },
+  pairing: pairing.state(),
+});
+
+/** Arma el backend de `target` y lo arranca. El local lanza (o encuentra) su core; el remoto solo se conecta. */
+function useBackend(next: SavedTarget): void {
+  offBackend();
+  backend?.close();
+  target = next;
+  if (next.mode === "local") supervisor ??= newSupervisor();
+  else supervisor = undefined;
+  const current = next.mode === "local" ? localBackend(supervisor!, uiKey) : createRemoteCore({ url: next.url, key: next.key });
+  backend = current;
+  offBackend = current.onChange((state) => send("core:state", windowCoreState(state)));
+  send("core:state", windowCoreState(current.state()));
+  void current.start();
+}
+
+/**
+ * Cambia de core y recarga la ventana: todo lo que muestra sale del core nuevo. Al pasar al servidor se detiene el
+ * core local (con drain), para que no sigan corriendo agentes aquí sin que se vean; lo cortado sigue al volver a él.
+ */
+async function switchTarget(next: SavedTarget): Promise<void> {
+  try {
+    connections.save(next);
+  } catch (error) {
+    dialog.showErrorBox("No se pudo guardar la conexión", error instanceof Error ? error.message : String(error));
+    return;
+  }
+  if (target.mode === "local" && next.mode === "remote") {
+    await supervisor?.shutdownCore().catch((error: unknown) => console.error("no pude detener el core local", error));
+  }
+  useBackend(next);
+  send("connection:state", connectionState());
+  refreshMenu();
+  mainWindow?.webContents.reload();
+}
+
+const newSupervisor = () =>
+  createCoreSupervisor({
+    dataDir: dirs.dataDir,
+    logDir: dirs.logDir,
+    entry: coreEntry({ isPackaged: app.isPackaged, appPath: app.getAppPath(), resourcesPath: process.resourcesPath }),
+    uiKey,
+  });
+
+// "Salir y detener agentes": el cierre normal de la app no toca el core. Con un servidor no se ofrece: ese core no es de la app.
 async function quitAndStopAgents(): Promise<void> {
   try {
-    await supervisor.shutdownCore();
+    await supervisor?.shutdownCore();
   } catch (error) {
     dialog.showErrorBox("No se pudo detener el core", error instanceof Error ? error.message : String(error));
     return;
@@ -99,6 +157,7 @@ function refreshMenu(): void {
     openLogs,
     installCli,
     quitAndStopAgents: () => void quitAndStopAgents(),
+    remote: target.mode === "remote",
     devTools: !!devUrl,
   });
 }
@@ -118,12 +177,11 @@ void app.whenReady().then(() => {
   if (!app.isPackaged && !isE2E && process.platform === "darwin") app.dock?.setIcon(path.join(app.getAppPath(), "build/icon.png"));
   // Con `CLANKER_HOME` no se toca el llavero.
   uiKey = process.env.CLANKER_HOME ? isolatedUiKey(process.env.CLANKER_HOME) : loadUiKey(path.join(app.getPath("userData"), "ui-key"), safeStorage);
-  // El core se lanza como proceso (nunca se importa).
-  supervisor = createCoreSupervisor({
-    dataDir: dirs.dataDir,
-    logDir: dirs.logDir,
-    entry: coreEntry({ isPackaged: app.isPackaged, appPath: app.getAppPath(), resourcesPath: process.resourcesPath }),
-    uiKey,
+  // El core local se lanza como proceso (nunca se importa); con un servidor elegido no se lanza nada aquí.
+  connections = createConnectionStore(path.join(app.getPath("userData"), "connection.json"), safeStorage);
+  pairing = createPairing({
+    onState: () => send("connection:state", connectionState()),
+    onPaired: ({ url, name, key }) => void switchTarget({ mode: "remote", url, name, key }),
   });
   nativeTheme.themeSource = getTheme();
   nativeTheme.on("updated", () => mainWindow?.setBackgroundColor(nativeTheme.shouldUseDarkColors ? "#111114" : "#fcfcfd"));
@@ -131,23 +189,30 @@ void app.whenReady().then(() => {
   protocol.handle(
     CORE_SCHEME,
     createCoreProxy({
-      uiKey,
       endpoint: () => {
-        const state = supervisor.state();
-        return state.status === "live" ? { port: state.port, token: state.token } : undefined;
+        const state = backend?.state();
+        return state?.status === "live" ? state.endpoint : undefined;
       },
     }),
   );
-  ipcMain.handle("core:state", () => windowCoreState(supervisor.state()));
-  ipcMain.on("core:retry", () => void supervisor.start());
+  ipcMain.handle("core:state", () => windowCoreState(backend?.state() ?? { status: "starting" }));
+  ipcMain.on("core:retry", () => void backend?.start());
   ipcMain.on("core:open-logs", openLogs);
-  supervisor.onChange((state) => send("core:state", windowCoreState(state)));
-  app.on("before-quit", () => supervisor.close());
+  ipcMain.handle("connection:state", () => connectionState());
+  ipcMain.on("connection:pair", (_e, raw: unknown) => {
+    const { url, name } = (raw ?? {}) as { url?: unknown; name?: unknown };
+    if (typeof url === "string" && typeof name === "string") pairing.start({ url, name });
+  });
+  ipcMain.on("connection:cancel-pairing", () => pairing.cancel());
+  ipcMain.on("connection:use-local", () => {
+    if (target.mode === "remote") void switchTarget({ mode: "local" });
+  });
+  app.on("before-quit", () => backend?.close());
   registerHostIpc({ getWindow: () => mainWindow, setTheme });
 
+  useBackend(connections.load());
   refreshMenu();
   openMainWindow();
-  void supervisor.start();
 
   app.on("activate", () => {
     if (!BrowserWindow.getAllWindows().length) openMainWindow();

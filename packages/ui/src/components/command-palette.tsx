@@ -1,5 +1,5 @@
 import type { CachedIssue, ClankerProject, Decision, QueueEntry, Run, RunId } from "@clanker/api"
-import { BarChart3, BookCheck, Bot, CalendarRange, Check, CornerDownLeft, ExternalLink, FileText, Filter, Gauge, GitMerge, GitPullRequest, GitPullRequestArrow, History, Inbox, Keyboard, Layers, ListTodo, ListTree, MessageSquare, Network, Octagon, PanelLeft, Pencil, Paperclip, Pause, PauseCircle, Play, Plug, Plus, RefreshCw, Reply, RotateCcw, RotateCw, Save, ScrollText, Settings2, Square, SquareCheck, SquareTerminal, Table2, Undo2, Unplug, Upload, X, Eye, Rows2, Columns2, ChevronLeft, ChevronRight, GitCommitHorizontal } from "lucide-react"
+import { BarChart3, BookCheck, Bot, CalendarRange, Check, CornerDownLeft, ExternalLink, FileText, Filter, Gauge, GitMerge, GitPullRequest, GitPullRequestArrow, History, Inbox, Keyboard, Layers, ListTodo, ListTree, MessageSquare, Network, Octagon, PanelLeft, Pencil, Paperclip, Pause, PauseCircle, Play, Plug, Plus, RefreshCw, Reply, RotateCcw, RotateCw, Save, ScrollText, Server, Settings2, Square, SquareCheck, SquareTerminal, Table2, Undo2, Unplug, Upload, X, Eye, Rows2, Columns2, ChevronLeft, ChevronRight, GitCommitHorizontal } from "lucide-react"
 import { PR_VIEW_KEYS, type PrControls } from "@/components/prs/pr-view"
 import { CHAT_KEYS } from "@/hooks/use-pr-chat"
 import type { ProjectTab } from "@/components/project/project-view"
@@ -555,6 +555,12 @@ export function CommandPalette({ open, onOpenChange, projects, current, runs, is
             <PanelLeft /> Mostrar u ocultar barra lateral
             <CommandShortcut>⌘B</CommandShortcut>
           </CommandItem>
+          {actions.openConnection ? (
+            <CommandItem value="conexión al core servidor local emparejar" onSelect={run(actions.openConnection)}>
+              <Server /> Conexión al core…
+              <CommandShortcut>⇧⌘O</CommandShortcut>
+            </CommandItem>
+          ) : null}
           <CommandItem onSelect={run(actions.openShortcuts)}>
             <Keyboard /> Atajos de teclado
             <CommandShortcut>⌘/</CommandShortcut>

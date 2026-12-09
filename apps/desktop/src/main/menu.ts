@@ -8,6 +8,8 @@ export interface MenuHandlers {
   openLogs(): void;
   installCli(): void;
   quitAndStopAgents(): void;
+  /** La app habla con un core en modo servidor: sin logs locales ni "Salir y detener agentes". */
+  remote: boolean;
   devTools: boolean;
 }
 
@@ -26,10 +28,11 @@ export function buildMenu(h: MenuHandlers): void {
       submenu: [
         { label: "Nuevo proyecto…", accelerator: "CmdOrCtrl+N", click: () => h.send("new-project") },
         { type: "separator" },
-        { label: "Ver logs del core", click: h.openLogs },
+        { label: "Conexión al core…", accelerator: "CmdOrCtrl+Shift+O", click: () => h.send("connection") },
+        ...(h.remote ? [] : ([{ label: "Ver logs del core", click: h.openLogs }] as MenuItemConstructorOptions[])),
         { label: "Instalar comando clanker…", click: h.installCli },
         // Cerrar la ventana o salir con ⌘Q deja el core y sus flujos corriendo; esto los apaga.
-        { label: "Salir y detener agentes", accelerator: "Alt+CmdOrCtrl+Q", click: h.quitAndStopAgents },
+        ...(h.remote ? [] : ([{ label: "Salir y detener agentes", accelerator: "Alt+CmdOrCtrl+Q", click: h.quitAndStopAgents }] as MenuItemConstructorOptions[])),
         { type: "separator" },
         { role: "close", label: "Cerrar ventana" },
       ],

@@ -156,9 +156,11 @@ export function ReposTable({ rows, onTest, onAdded }: Props) {
                     <ContextMenuItem disabled={row.recipe.status !== "found"} onSelect={() => onTest(row.repo)}>
                       <FlaskConical /> Probar receta
                     </ContextMenuItem>
-                    <ContextMenuItem onSelect={() => host.openInEditor(row.repo.path)}>
-                      <FolderGit2 /> Abrir en el editor
-                    </ContextMenuItem>
+                    {host.openInEditor ? (
+                      <ContextMenuItem onSelect={() => host.openInEditor?.(row.repo.path)}>
+                        <FolderGit2 /> Abrir en el editor
+                      </ContextMenuItem>
+                    ) : null}
                     <ContextMenuItem onSelect={() => copy(row.repo.path, "la ruta del repo")}>
                       <Copy /> Copiar ruta
                     </ContextMenuItem>

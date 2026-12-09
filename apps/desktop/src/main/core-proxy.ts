@@ -1,19 +1,8 @@
-import type { CoreState as WindowCoreState } from "@clanker/ui";
 import { UI_KEY_HEADER } from "@clanker/api";
-import type { CoreState } from "./core-supervisor";
+import type { CoreEndpoint } from "./core-backend";
 
 /** Esquema por el que la ventana habla con el core: `clanker-core://core/rpc` es el `url` de `createClient`. */
 export const CORE_SCHEME = "clanker-core";
-
-/** Lo que la ventana sabe del core: si está vivo y su versión. El token y el puerto solo los usa este proxy. */
-export function windowCoreState(state: CoreState): WindowCoreState {
-  return state.status === "live" ? { status: "live", version: state.version } : state;
-}
-
-export interface CoreEndpoint {
-  port: number;
-  token: string;
-}
 
 // Lo único que la ventana puede mandarle al core. El resto (Origin, Referer, Host...) lo pone este proxy
 // o se descarta: el core rechaza cualquier Origin de navegador.
@@ -29,12 +18,13 @@ const text = (request: Request, status: number, message: string) =>
   new Response(message, { status, headers: { "content-type": "text/plain; charset=utf-8", ...cors(request) } });
 
 /**
- * Lleva las llamadas de la ventana al core local. La ventana no habla con `127.0.0.1:<puerto>` directo:
- * el core no sirve CORS y cada arranque tiene otro puerto y otro token, así que el token se queda en el
- * main (el renderer nunca lo ve) junto con la llave de la app, y el puerto se lee del estado del core en cada llamada. Los streams de
- * eventos pasan tal cual y abortar la llamada cierra la conexión con el core.
+ * Lleva las llamadas de la ventana al core: el local o el de un servidor (`core-backend.ts`). La ventana no habla
+ * con el core directo: no sirve CORS y cada arranque local tiene otro puerto y otro token, así que las credenciales
+ * (el token o la llave del dispositivo, y la llave de la app) se quedan en el main (el renderer nunca las ve) y la
+ * base se lee del estado del core en cada llamada. Los streams de eventos pasan tal cual y abortar la llamada cierra
+ * la conexión con el core.
  */
-export function createCoreProxy(opts: { endpoint(): CoreEndpoint | undefined; uiKey: string; fetch?: typeof fetch }): (request: Request) => Promise<Response> {
+export function createCoreProxy(opts: { endpoint(): CoreEndpoint | undefined; fetch?: typeof fetch }): (request: Request) => Promise<Response> {
   const send = opts.fetch ?? fetch;
 
   return async (request) => {
@@ -45,14 +35,15 @@ export function createCoreProxy(opts: { endpoint(): CoreEndpoint | undefined; ui
 
     const incoming = new URL(request.url);
     // La llave de la app solo la agrega este proxy: lo que la ventana mande con ese nombre se descarta (FORWARDED no lo incluye).
-    const headers = new Headers({ authorization: `Bearer ${endpoint.token}`, [UI_KEY_HEADER]: opts.uiKey });
+    const headers = new Headers({ authorization: `Bearer ${endpoint.token}` });
+    if (endpoint.uiKey !== undefined) headers.set(UI_KEY_HEADER, endpoint.uiKey);
     for (const name of FORWARDED) {
       const value = request.headers.get(name);
       if (value !== null) headers.set(name, value);
     }
     const hasBody = request.method !== "GET" && request.method !== "HEAD";
     try {
-      const upstream = await send(`http://127.0.0.1:${endpoint.port}${incoming.pathname}${incoming.search}`, {
+      const upstream = await send(`${endpoint.base}${incoming.pathname}${incoming.search}`, {
         method: request.method,
         headers,
         body: hasBody ? await request.arrayBuffer() : undefined,

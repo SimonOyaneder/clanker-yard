@@ -3,7 +3,7 @@ import type { AppData } from "@/app-data"
 import { messageOf } from "@/lib/utils"
 
 /** Lo que la UI usa de la API; lo cumple tanto el cliente real como un `createRouterClient` en un test. */
-export type CoreClient = Pick<Client, "system" | "projects" | "issues" | "runs" | "decisions" | "prs" | "chats" | "artifacts" | "events" | "learnings" | "connections" | "repos" | "metrics" | "defs" | "trackers" | "packs">
+export type CoreClient = Pick<Client, "system" | "projects" | "issues" | "runs" | "decisions" | "prs" | "chats" | "artifacts" | "events" | "learnings" | "connections" | "repos" | "metrics" | "defs" | "trackers" | "packs" | "devices">
 
 // Lo que mueve lo que la UI muestra (proyectos, issues, corridas y sus pasos, las sesiones de agente que el
 // panel del paso y su transcript siguen en vivo, las decisiones de la bandeja, los learnings, conexiones y pruebas de receta).
@@ -16,6 +16,9 @@ const LIVE_EVENTS = [
   "project.defaults_changed",
   "lanes.changed",
   "repo.added",
+  "device.pairing_requested",
+  "device.paired",
+  "device.revoked",
   "issue.synced",
   "pr.opened",
   "issue.queued",
@@ -84,8 +87,16 @@ export function createCoreAppData(client: CoreClient): AppData {
     installPack: (path) => client.packs.install({ path }),
     removePack: (id) => client.packs.remove({ id }),
     coreInfo: async () => {
-      const { dataDir, linearClientId, githubApp } = await client.system.info()
-      return { dataDir, linearClientId, githubApp }
+      const { dataDir, linearClientId, githubApp, publicUrl } = await client.system.info()
+      return { dataDir, linearClientId, githubApp, publicUrl }
+    },
+    devices: async () => {
+      const [devices, pending] = await Promise.all([client.devices.list(), client.devices.pending()])
+      return { devices, pending }
+    },
+    approvePairing: (code) => client.devices.approve({ code }),
+    revokeDevice: async (id) => {
+      await client.devices.revoke({ id })
     },
     breakers: () => client.system.breakers(),
     retryBreaker: (scope) => client.system.retryBreaker({ scope }),

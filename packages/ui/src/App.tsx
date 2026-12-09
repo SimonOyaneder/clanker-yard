@@ -25,6 +25,7 @@ import { PrsView } from "@/components/prs/prs-view"
 import { ReviewInbox } from "@/components/prs/review-inbox"
 import { SetupChecklist } from "@/components/setup-checklist"
 import { ShortcutsDialog } from "@/components/shortcuts-dialog"
+import { ConnectionDialog } from "@/components/connection/connection-dialog"
 import { StatusBanner } from "@/components/status-banner"
 import { Button } from "@/components/ui/button"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
@@ -163,6 +164,7 @@ function Shell() {
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [newProjectOpen, setNewProjectOpen] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const [connectionOpen, setConnectionOpen] = useState(false)
   // Ajustes del proyecto: la sección a la que llevar al abrir y lo que la pestaña deja guardar o descartar a la paleta.
   const [settingsFocus, setSettingsFocus] = useState<string | null>(null)
   const [settingsControls, setSettingsControls] = useState<SettingsControls | null>(null)
@@ -314,6 +316,7 @@ function Shell() {
       goModule: (to) => (to === "inbox" ? goInbox() : go({ module: to, prId: null })),
       openPalette: () => setPaletteOpen(true),
       openShortcuts: () => setShortcutsOpen(true),
+      openConnection: host.connection ? () => setConnectionOpen(true) : null,
       toggleSidebar: () => setSidebarOpen(!sidebarOpen),
       selectProject,
       openIssue: (issue) => {
@@ -366,6 +369,7 @@ function Shell() {
       else if (action === "go-reviews") go({ module: "reviews" })
       else if (action === "go-inbox") goInbox()
       else if (action === "go-learnings") goLearnings()
+      else if (action === "connection" && host.connection) setConnectionOpen(true)
     },
     // Una notificación de una decisión abre esa decisión y nada más; la de un proyecto abre el proyecto.
     openDecision,
@@ -436,7 +440,7 @@ function Shell() {
           core={core}
         />
         <SidebarInset className="min-h-0 overflow-hidden">
-          {host.core && core && core.status !== "live" ? <StatusBanner core={host.core} state={core} /> : null}
+          {host.core && core && core.status !== "live" ? <StatusBanner core={host.core} state={core} onConnection={host.connection ? () => setConnectionOpen(true) : undefined} /> : null}
           <header className={cn("drag flex h-11 flex-none items-center gap-2 border-b pr-3", sidebarOpen ? "pl-3" : "pl-[84px]")}>
             <Hint label={sidebarOpen ? "Ocultar barra lateral" : "Mostrar barra lateral"} keys="⌘B" side="bottom">
               <SidebarTrigger className="size-7 text-muted-foreground" />
@@ -621,6 +625,7 @@ function Shell() {
         }}
       />
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+      {host.connection ? <ConnectionDialog link={host.connection} open={connectionOpen} onOpenChange={setConnectionOpen} /> : null}
       </PrCommandsProvider>
     </AppActionsContext.Provider>
   )

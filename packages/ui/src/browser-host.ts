@@ -6,6 +6,5 @@ export const browserHost: Host = {
   onNavigate: () => () => {},
   notify: () => {},
   openExternal: (url) => void window.open(url, "_blank", "noopener,noreferrer"),
-  openInEditor: () => {},
   setTheme: () => {},
 }

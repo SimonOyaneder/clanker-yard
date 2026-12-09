@@ -12,6 +12,7 @@ const SECTIONS: { title: string; items: [string, string][] }[] = [
       ["Actualizar datos", "⌘R"],
       ["Mostrar u ocultar barra lateral", "⌘B"],
       ["Atajos de teclado", "⌘/"],
+      ["Conexión al core (local o servidor)", "⇧⌘O"],
     ],
   },
   {

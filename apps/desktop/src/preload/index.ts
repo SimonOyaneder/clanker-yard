@@ -1,4 +1,4 @@
-import type { CoreState, MenuAction, NavTarget, Theme } from "@clanker/ui";
+import type { ConnectionState, CoreState, MenuAction, NavTarget, Theme } from "@clanker/ui";
 import { contextBridge, ipcRenderer } from "electron";
 
 // Suscripción a un canal del main; devuelve cómo cancelarla.
@@ -33,6 +33,14 @@ const bridge = {
     },
     retry: () => ipcRenderer.send("core:retry"),
     openLogs: () => ipcRenderer.send("core:open-logs"),
+  },
+  // A qué core se conecta la app. La llave del dispositivo se queda en el main: aquí solo pasan la URL, el nombre y el código.
+  connection: {
+    state: () => ipcRenderer.invoke("connection:state") as Promise<ConnectionState>,
+    onState: (cb: (state: ConnectionState) => void) => on("connection:state", cb),
+    pair: (input: { url: string; name: string }) => ipcRenderer.send("connection:pair", input),
+    cancelPairing: () => ipcRenderer.send("connection:cancel-pairing"),
+    useLocal: () => ipcRenderer.send("connection:use-local"),
   },
 };
 

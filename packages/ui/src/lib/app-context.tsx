@@ -11,6 +11,8 @@ export interface AppActions {
   goModule: (module: Module) => void
   openPalette: () => void
   openShortcuts: () => void
+  /** Abre el diálogo para elegir el core (local o un servidor); `null` donde el host no deja elegir. */
+  openConnection: (() => void) | null
   toggleSidebar: () => void
   selectProject: (slug: string) => void
   openIssue: (issue: CachedIssue) => void
