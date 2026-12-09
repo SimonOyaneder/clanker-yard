@@ -105,6 +105,10 @@ Los tokens viven detrás de `Secrets` (`createKeychainSecrets` con el comando `s
 - Si macOS bloquea la app la primera vez (solo pasa si el `.app` llegó con cuarentena, por ejemplo descargado o copiado por AirDrop; `install:mac` la copia con `ditto` y no la marca): clic derecho > Abrir, o `xattr -dr com.apple.quarantine "/Applications/Clanker Yard.app"`.
 - Al actualizar la app, el core que quedó vivo del build anterior solo se reemplaza si cambió el `apiMajor` o no reconoce la llave; si no, sigue corriendo el viejo hasta "Salir y detener agentes".
 
+## Modo servidor
+
+El core puede correr en otra máquina y la app conectarse a él (`docs/server.md`): `--port`, `--public-url` y `--pairing-dir` en `main.ts`, `tailscale serve` delante y `scripts/server/` para instalarlo. Un dispositivo se empareja con `POST /pair` y su llave vale como la llave de la app (`devices/devices.ts`); aprobar uno es de una persona (`sudo clanker-pair`, archivo de root, o `devices.approve` solo `ui`), y nada de `devices` sale por el MCP. En la app, `CoreBackend` (`apps/desktop/src/main/core-backend.ts`) es el core local o el remoto, y `Host.connection` elige entre ellos; con un core remoto el host no trae `openInEditor` ni `pickDirectory`.
+
 ## Trackers
 
 `Tracker` (`packages/core/src/tracker/tracker.ts`) es lo único que el scheduler y los flujos ven de un tracker; las formas normalizadas son de `@clanker/api`. Hay dos adapters, `local` (`createLocalTracker`) y `linear` (`createLinearTracker`, `linear/tracker.ts`); `createIssues({ store })` es el caché `issues` que llena `sync`. Un adapter nuevo implementa `Tracker` y declara sus `capabilities`.

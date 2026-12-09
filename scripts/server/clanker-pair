@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Aprueba un emparejamiento pedido desde la app (Conexión al core): sudo clanker-pair <CÓDIGO>
+# Deja un archivo vacío de root en /etc/clanker/pairing. El core solo lo acepta si es de root y nadie más puede
+# escribirlo: un agente, que corre con el usuario del core, no puede aprobarse a sí mismo (docs/server.md).
+set -euo pipefail
+dir=/etc/clanker/pairing
+code=$(printf '%s' "${1:-}" | tr '[:lower:]' '[:upper:]')
+if ! [[ "$code" =~ ^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$ ]]; then
+  echo "Uso: sudo clanker-pair <código de 8 caracteres que muestra la app>" >&2
+  exit 2
+fi
+[ "$(id -u)" -eq 0 ] || { echo "Corre con sudo" >&2; exit 1; }
+install -d -o root -g root -m 755 "$dir"
+# Los códigos duran 10 minutos: lo de más de una hora ya no sirve.
+find "$dir" -type f -mmin +60 -delete
+install -o root -g root -m 644 /dev/null "$dir/$code"
+echo "Aprobado $code. La app se conecta en unos segundos."

@@ -1,0 +1,63 @@
+# Core en modo servidor
+
+El core puede correr en otra máquina (un servidor en casa, un VPS) y la app de escritorio conectarse a él por la red,
+en vez de lanzar el suyo. Es lo que adelantaba `docs/design.html#remoto`. Hoy solo funciona dentro de un tailnet de
+Tailscale: el core nunca escucha fuera de `127.0.0.1`, y `tailscale serve` lo publica por HTTPS solo para tus dispositivos.
+
+```
+app de escritorio ──HTTPS (tailnet)──► tailscale serve :443 ──► core en 127.0.0.1:47321 (usuario clanker)
+```
+
+## Instalar en el servidor
+
+Requisitos: Ubuntu (probado en 26.04), Tailscale conectado y los certificados HTTPS del tailnet activados
+(https://login.tailscale.com/admin/dns > HTTPS Certificates).
+
+1. Copia `scripts/server/` al servidor y corre `sudo bash setup.sh`. Es idempotente. Crea el usuario `clanker` (sin
+   `sudo`, `docker`, `adm` ni `lxd`), instala Node 24 verificado con su SHA-256, Claude Code y Codex para ese usuario,
+   el firewall por usuario (`/etc/clanker/firewall.nft`), el servicio `clanker-core`, `clanker-deploy`,
+   `clanker-pair` y `tailscale serve`.
+2. Login de los agentes, como `clanker`: `sudo -u clanker -H bash -lc claude` (`/login` adentro) y
+   `sudo -u clanker -H bash -lc 'codex login --device-auth'`.
+3. Desde el checkout en el Mac: `bash scripts/server/deploy.sh`. Sube el `HEAD` (lo commiteado), compila como `clanker`
+   y reinicia el servicio. Con una versión que todavía no conoce `--port`, despliega primero y corre `setup.sh` después.
+
+`sudo -u clanker -H bash -lc 'clanker status'` dice si el core está vivo y en qué URL.
+
+## Conectar la app
+
+1. En la app: Conexión al core (⇧⌘O, también en Archivo y en la paleta). Pon la URL (`https://<máquina>.<tailnet>.ts.net`)
+   y el nombre del dispositivo.
+2. La app muestra un código. Apruébalo en el servidor con `sudo clanker-pair <código>`, o desde otro dispositivo ya
+   emparejado en Ajustes > Dispositivos. El código vence en 10 minutos.
+3. La app se conecta sola y recarga la ventana. Al pasar al servidor detiene el core local (con drain): lo que estaba
+   corriendo ahí sigue cuando vuelvas a él con "Usar el core de este computador".
+
+En modo servidor la app no ofrece "Salir y detener agentes" ni los logs locales, y no abre rutas en el editor ni el
+selector de carpetas: las rutas son del servidor. Un repo se registra escribiendo su ruta en el servidor.
+
+## Dispositivos y su llave
+
+Cada dispositivo genera 32 bytes aleatorios (`newDeviceKey`) y manda solo su SHA-256 al pedir el emparejamiento
+(`POST /pair`, sin credenciales). Aprobado, la llave va en `Authorization: Bearer` y vale como la llave de la app:
+puede declararse `ui`. La app la guarda cifrada con `safeStorage` (`<datos>/desktop/connection.json`).
+
+- Aprobar es de una persona: `clanker-pair` deja un archivo de root en `/etc/clanker/pairing` que el usuario del core
+  no puede escribir, y `devices.approve` solo lo acepta `ui`. El core ignora un archivo o una carpeta que otro pueda
+  escribir (`devices/devices.ts`).
+- Revocar: Ajustes > Dispositivos, o `sudo -u clanker -H bash -lc 'clanker devices revoke <dvc_...>'` en el
+  servidor. Nada de `devices` sale por el MCP.
+- `POST /pair` acepta 5 solicitudes pendientes a la vez; los eventos `device.*` no llevan la llave ni su hash.
+
+## Qué protege y qué no
+
+Protege: la red de la casa y la máquina frente a los agentes (usuario sin privilegios, firewall que bloquea la LAN, el
+tailnet y los puertos de los servicios locales, systemd con `ProtectSystem=strict`, `ProtectHome=tmpfs` y techo de
+memoria), y el core frente a otros dispositivos del tailnet y procesos que no tienen una llave aprobada.
+
+No protege todavía: los agentes corren con el mismo usuario que el core, así que pueden leer `clanker.db`, la llave de
+`secrets/` y `core.json`. Es el mismo modelo que en el Mac (ver "Origin `ui`" en `AGENTS.md`); separarlos (agentes con
+otro usuario o en un contenedor sin la carpeta de datos) es lo siguiente. Mientras tanto, usa un PAT clásico con solo
+`repo` y sin autorizar el SSO de organizaciones que no quieras exponer.
+
+Pendiente: la web y la app móvil (servir la UI desde el core), recibir webhooks y el aislamiento de los agentes.
