@@ -964,7 +964,21 @@ export function createWorkspaces(opts: WorkspacesOptions): Workspaces {
 
     const backupRef = `refs/clanker/backup/${row.branch}`;
     const head = await gitIn(lease, "rev-parse", "HEAD");
-    if (head === from) {
+    // Desde dónde se rehace: la base guardada, o `HEAD` si el agente ya movió la branch por la base (abajo).
+    let start = from;
+    if (head !== from && !(head === target && (await isResumable(lease, backupRef, from))) && (await movedAlongBase(lease, row, cfg, from, head, target))) {
+      const adopted = store.tx(({ db }) =>
+        db
+          .update(workspaces)
+          .set({ baseSha: head })
+          .where(and(eq(workspaces.id, lease.workspaceId), eq(workspaces.fencingToken, lease.fencingToken)))
+          .returning({ id: workspaces.id })
+          .get(),
+      );
+      if (!adopted) throw new StaleLeaseError(`El lease de ${row.branch} se perdió mientras se sincronizaba la base: otra corrida tomó el workspace.`);
+      start = head;
+    }
+    if (head === start) {
       if (row.remoteSha !== null || (await refExists(cfg, `refs/remotes/${REMOTE}/${row.branch}`))) {
         throw new SyncBaseError(
           `${row.branch} ya está en el remoto: la base nueva se integra con un rebase del PR, no con syncBase.`,
@@ -973,7 +987,7 @@ export function createWorkspaces(opts: WorkspacesOptions): Workspaces {
       const tree = await snapshotTree(lease.path);
       const backup = await gitIn(lease, "commit-tree", tree, "-p", "HEAD", "-m", `clanker: respaldo de ${row.branch} antes de rebasear`);
       await gitIn(lease, "update-ref", backupRef, backup);
-    } else if (!(head === target && (await isResumable(lease, backupRef, from)))) {
+    } else if (!(head === target && (await isResumable(lease, backupRef, start)))) {
       throw new SyncBaseError(
         `${row.branch} tiene commits propios (HEAD ${head.slice(0, 9)}, base ${from.slice(0, 9)}): ` +
           "con commits, la base nueva se integra con un rebase del PR, no con syncBase.",
@@ -1040,6 +1054,23 @@ export function createWorkspaces(opts: WorkspacesOptions): Workspaces {
     await gitIn(lease, "update-ref", `refs/clanker/uncommitted/${branch}`, kept);
     await gitIn(lease, "reset", "--quiet", "--hard", "HEAD");
     await gitIn(lease, "clean", "--quiet", "-d", "--force");
+  }
+
+  /**
+   * El agente movió la branch por la base por su cuenta (un `rebase` sobre `origin/<base>` y sus cambios de vuelta
+   * sin commitear): `HEAD` está entre la base guardada y la punta nueva, así que sus commits son de la base y no propios.
+   * Solo vale para una branch sin publicar: la de un PR se integra con un rebase del PR.
+   */
+  async function movedAlongBase(
+    lease: WorkspaceRef,
+    row: typeof workspaces.$inferSelect,
+    cfg: RepoConfig,
+    from: string,
+    head: string,
+    target: string,
+  ): Promise<boolean> {
+    if (row.remoteSha !== null || (await refExists(cfg, `refs/remotes/${REMOTE}/${row.branch}`))) return false;
+    return (await isAncestor(lease.path, from, head)) && (await isAncestor(lease.path, head, target));
   }
 
   /** El respaldo de un `syncBase` cortado tras el reset: un commit sobre la base vieja. */

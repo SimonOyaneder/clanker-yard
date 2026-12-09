@@ -251,6 +251,64 @@ describe("workspace.syncBase", () => {
     expect(workspaces.baseSha(lease)).toBe(moved);
   });
 
+  /** Lo que hace un agente que rebasea por su cuenta: commit WIP, rebase sobre `onto` y el WIP de vuelta a cambios sin commitear. */
+  function rebaseLikeAnAgent(lease: WorkspaceLease, onto: string) {
+    wt(lease, "fetch", "--quiet", "origin");
+    wt(lease, "add", "--all");
+    wt(lease, "commit", "--quiet", "--no-verify", "--message", "WIP");
+    wt(lease, "rebase", "--quiet", onto);
+    wt(lease, "reset", "--quiet", "HEAD~1");
+  }
+
+  test("si el agente ya rebaseó sobre la base nueva, adopta su punta como base y conserva los cambios", async () => {
+    setup(seed);
+    const lease = await acquire();
+    writeFileSync(join(lease.path, "a.txt"), "a1\na2\nmine\n");
+    writeFileSync(join(lease.path, "new.txt"), "new\n");
+    const moved = advanceOrigin({ "b.txt": "b-main\n" });
+    rebaseLikeAnAgent(lease, "origin/main");
+    expect(wt(lease, "rev-parse", "HEAD")).toBe(moved);
+
+    const result = await workspaces.syncBase(lease);
+
+    expect(result).toEqual({ outcome: "rebased", baseSha: moved, from: lease.baseSha, backup: BACKUP("cla-48") });
+    expect(workspaces.baseSha(lease)).toBe(moved);
+    expect(wt(lease, "rev-parse", "HEAD")).toBe(moved);
+    expect(read(lease, "a.txt")).toBe("a1\na2\nmine\n");
+    expect(read(lease, "b.txt")).toBe("b-main\n");
+    expect(wt(lease, "status", "--porcelain")).toBe(" M a.txt\n?? new.txt");
+    expect(await workspaces.syncBase(lease)).toEqual({ outcome: "same", baseSha: moved });
+  });
+
+  test("si el agente rebaseó sobre un commit de la base que después avanzó, sigue desde ahí hasta la punta nueva", async () => {
+    setup(seed);
+    const lease = await acquire();
+    writeFileSync(join(lease.path, "a.txt"), "a1\na2\nmine\n");
+    const mid = advanceOrigin({ "b.txt": "b-main\n" });
+    rebaseLikeAnAgent(lease, mid);
+    const moved = advanceOrigin({ "a.txt": "main-first\na2\na3\n" });
+
+    const result = await workspaces.syncBase(lease);
+
+    expect(result).toEqual({ outcome: "rebased", baseSha: moved, from: lease.baseSha, backup: BACKUP("cla-48") });
+    expect(wt(lease, "rev-parse", "HEAD")).toBe(moved);
+    expect(read(lease, "a.txt")).toBe("main-first\na2\nmine\n");
+    expect(read(lease, "b.txt")).toBe("b-main\n");
+    expect(wt(lease, "status", "--porcelain")).toBe(" M a.txt");
+  });
+
+  test("un commit propio encima de la base nueva sigue siendo propio: lanza", async () => {
+    setup(seed);
+    const lease = await acquire();
+    writeFileSync(join(lease.path, "a.txt"), "own\n");
+    advanceOrigin({ "b.txt": "b-main\n" });
+    rebaseLikeAnAgent(lease, "origin/main");
+    wt(lease, "commit", "--quiet", "--all", "--message", "feat: own");
+
+    await expect(workspaces.syncBase(lease)).rejects.toThrow(/commits propios/);
+    expect(workspaces.baseSha(lease)).toBe(lease.baseSha);
+  });
+
   describe("lo que no puede rebasear", () => {
     test("commits propios: lanza y deja todo como estaba", async () => {
       setup(seed);
