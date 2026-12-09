@@ -67,6 +67,7 @@ import { createRecipeTester } from "./recipe/recipe-test";
 import { createSlots } from "./slots/slots";
 import { startServer, type CoreServer, type StartServerOptions } from "./server/server";
 import { createDevices } from "./devices/devices";
+import { createRepoCloner } from "./repos/clone";
 import { newId } from "./store/conventions";
 import type { Store } from "./store/store";
 import { prChats } from "./store/schema";
@@ -438,6 +439,7 @@ export async function startCore(opts: StartCoreOptions): Promise<Core> {
     packs,
     repos,
     repoConfigSync,
+    repoCloner: createRepoCloner({ repos, remote: gitRemote, remoteOf: githubRemote(opts.connections, opts.gitUrl), dir: join(dataDir, "repos") }),
     repoConfigExport: createRepoConfigExporter({ store, defs, repos, config: repos.config, remote: gitRemote, connections: opts.connections, dataDir, identityOf }),
     projectConfigs: createProjectConfigs({ projects, repos, defs }),
     recipeTester: createRecipeTester({ store, repos, slots, dataDir, procs }),

@@ -53,6 +53,8 @@ export interface GitRemote {
    * API de GitHub. `unauthorized` si GitHub respondió 401 y la conexión quedó revocada.
    */
   lsRemote(target: RemoteTarget): Promise<Record<string, string> | "unauthorized">;
+  /** La branch por defecto del remoto (a dónde apunta su `HEAD`, `git ls-remote --symref`). `unauthorized` como `lsRemote`. */
+  defaultBranch(target: RemoteTarget): Promise<string | "unauthorized">;
 }
 
 export interface GitRemoteOptions {
@@ -139,6 +141,18 @@ export function createGitRemote({ askpass, connections, procs }: GitRemoteOption
         if (sha && ref?.startsWith("refs/heads/")) heads[ref.slice("refs/heads/".length)] = sha;
       }
       return heads;
+    },
+
+    async defaultBranch(target) {
+      const args = [...NO_HOOKS, "ls-remote", "--symref", target.url, "HEAD"];
+      const listed = await withCredentials(target, args);
+      if (!listed.ok) {
+        if (listed.reason === "unauthorized") return "unauthorized";
+        throw failure(target, args, listed.stderr);
+      }
+      const head = /^ref: refs\/heads\/(\S+)\tHEAD$/m.exec(listed.stdout);
+      if (!head?.[1]) throw new Error(`El remoto ${target.url} no dice cuál es su branch por defecto (repo vacío).`);
+      return head[1];
     },
   };
 }

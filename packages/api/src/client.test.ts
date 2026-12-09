@@ -214,6 +214,9 @@ const router = os.router({
     add: os.repos.add.handler(() => {
       throw new Error("no se usa en este test");
     }),
+    clone: os.repos.clone.handler(() => {
+      throw new Error("no se usa en este test");
+    }),
     detect: os.repos.detect.handler(() => []),
     testRecipe: os.repos.testRecipe.handler(() => {
       throw new Error("no se usa en este test");

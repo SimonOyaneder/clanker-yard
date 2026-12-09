@@ -41,7 +41,7 @@ describe("contrato", () => {
     expect(Object.keys(contract.packs)).toEqual(["list", "install", "remove"]);
     expect(Object.keys(contract.prs)).toEqual(["startReview", "setReviewDelay", "setReviewEnabled", "inbox", "get", "list", "refresh", "setHold", "merge", "requestReview", "rebase", "publishLocal", "detail", "commitDiff", "localDetail", "localCommitDiff", "updateLocal", "applyLocalPatch", "requestLocalPublish", "republish", "republishProgress"]);
     expect(Object.keys(contract.chats)).toEqual(["get", "send", "interrupt", "reset", "proposal", "discard", "apply"]);
-    expect(Object.keys(contract.repos).sort()).toEqual(["add", "detect", "list", "overview", "syncConfig", "testRecipe"]);
+    expect(Object.keys(contract.repos).sort()).toEqual(["add", "clone", "detect", "list", "overview", "syncConfig", "testRecipe"]);
     expect(Object.keys(contract.runs).sort()).toEqual(["cancel", "forceOutcome", "get", "interrupt", "list", "pause", "resume", "retryStep", "start", "steerStep", "step", "transcript"]);
     expect(Object.keys(contract.decisions).sort()).toEqual(["get", "list", "resolve"]);
     expect(Object.keys(contract.learnings).sort()).toEqual(["approve", "archive", "get", "list", "propose", "reject", "screen", "update"]);

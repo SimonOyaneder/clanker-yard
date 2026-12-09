@@ -41,6 +41,7 @@ import type { Issues } from "../tracker/issues";
 import { TrackerProjectsError, type TrackerProjects } from "../tracker/tracker-projects";
 import { defaultLogDir } from "../workspaces/exec";
 import { type Repos } from "../repos/repos";
+import type { RepoCloner } from "../repos/clone";
 import { isMergeOffer } from "../watch/merge-reactions";
 import { eventsAfter } from "./event-stream";
 import { mapApiErrors } from "./api-errors";
@@ -64,6 +65,8 @@ export interface RouterDeps {
   repos: Repos;
   /** `repos.syncConfig`. */
   repoConfigSync: RepoConfigSyncer;
+  /** `repos.clone`; sin él, responde que este core no clona. */
+  repoCloner?: RepoCloner;
   /** `defs.exportToRepo`. */
   repoConfigExport: RepoConfigExporter;
   /** `projects.exportConfig` y `projects.importConfig`. */
@@ -357,6 +360,12 @@ export function createRouter(deps: RouterDeps) {
       add: os.repos.add.handler(async ({ input, context }) => {
         const repo = await repos.register(input.path, input.name, context.origin);
         // Quien registra el repo recibe de una vez lo que el repo trae en `.clanker/`.
+        await deps.repoConfigSync.sync(repo.id);
+        return repo;
+      }),
+      clone: os.repos.clone.handler(async ({ input, context }) => {
+        if (!deps.repoCloner) throw new BadRequestError("Este core no clona repos.");
+        const repo = await deps.repoCloner.clone(input.remote, context.origin);
         await deps.repoConfigSync.sync(repo.id);
         return repo;
       }),

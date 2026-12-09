@@ -108,6 +108,7 @@ function workspaceService(): Workspaces {
       fetch,
       push: () => Promise.reject(new Error("no se usa")),
       lsRemote: () => Promise.reject(new Error("no se usa")),
+      defaultBranch: () => Promise.reject(new Error("no se usa")),
     },
     worktreeSetup: () => ["touch setup-ran"],
   });

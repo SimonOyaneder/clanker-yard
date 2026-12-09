@@ -106,6 +106,7 @@ export { createChatScratch } from "./workspaces/scratch";
 export type { ChatScratch, ScratchSyncResult } from "./workspaces/scratch";
 
 export { createRepos, RepoNotFoundError } from "./repos/repos";
+export { createRepoCloner, RepoCloneError, type RepoCloner } from "./repos/clone";
 
 export { createProjects } from "./projects/projects";
 

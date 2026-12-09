@@ -762,6 +762,18 @@ const repos = {
     },
   }).input(NewRepo).output(Repo),
   /**
+   * Clona el repo `owner/name` de GitHub en la carpeta de datos del core (`repos/<owner>/<name>`) con la cuenta
+   * conectada y lo registra como `add`. Es para un core sin checkouts propios, como uno en modo servidor.
+   * `BAD_REQUEST` si ya está registrado, la carpeta ya existe, no hay cuenta de GitHub o GitHub rechaza el token.
+   */
+  clone: base.meta({
+    mcp: {
+      action: "clone_repo",
+      description: "Clona un repo de GitHub (`owner/name`) en la carpeta de datos del core con la cuenta conectada y lo registra como `add_repo`. Lee de GitHub; no publica nada.",
+      annotations: SAFE_EXTERNAL,
+    },
+  }).input(z.object({ remote: z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/, "debe ser owner/name de GitHub") })).output(Repo),
+  /**
    * Los repos de git que hay en `folder` (la propia carpeta si es un repo; si no, sus subcarpetas
    * directas), cada uno con su receta: encontrada, falta o inválida. No registra nada.
    */

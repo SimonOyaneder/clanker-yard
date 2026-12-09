@@ -2249,6 +2249,27 @@ exports[`tools > lista las tools de lectura, las de escritura y las acciones, co
   },
   {
     "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": true,
+    },
+    "description": "Clona un repo de GitHub (\`owner/name\`) en la carpeta de datos del core con la cuenta conectada y lo registra como \`add_repo\`. Lee de GitHub; no publica nada.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "remote": {
+          "pattern": "^[A-Za-z0-9_.-]+\\/[A-Za-z0-9_.-]+$",
+          "type": "string",
+        },
+      },
+      "required": [
+        "remote",
+      ],
+      "type": "object",
+    },
+    "name": "clone_repo",
+  },
+  {
+    "annotations": {
       "openWorldHint": false,
       "readOnlyHint": true,
     },
