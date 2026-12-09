@@ -1,11 +1,13 @@
 import { eventIterator, oc } from "@orpc/contract";
 import * as z from "zod";
+import { Device, PairingCode, PendingPairing } from "./devices";
 import { ClaudeMode, ClaudeStatus, CodexStatus, Connection, ConnectionProvider, GitHubDeviceFlow, GitHubInstallations, GitHubPatForm } from "./connections";
 import {
   ArtifactHash,
   ArtifactKind,
   ChatId,
   DecisionId,
+  DeviceId,
   Event,
   EventFilter,
   IssueId,
@@ -85,6 +87,8 @@ const system = {
       linearClientId: z.string(),
       /** Hay client_id de la GitHub App (`config.json` o el entorno): sin él, GitHub solo se conecta pegando un token. */
       githubApp: z.boolean(),
+      /** La URL pública del core en modo servidor (`--public-url`, `docs/server.md`); `null` en un core local. */
+      publicUrl: z.string().nullable(),
     }),
   ),
   /** Con `drain` el core no toma pasos nuevos y espera las acciones en curso antes de salir. */
@@ -1223,5 +1227,21 @@ const defs = {
   exportToRepo: base.input(DefExportToRepo).output(DefExported),
 };
 
-export const contract = { system, events, connections, artifacts, issues, trackers, projects, packs, prs, chats, repos, runs, decisions, learnings, metrics, defs, imports };
+/**
+ * Los dispositivos emparejados con un core en modo servidor (`devices.ts`). Ninguno sale por el MCP: aprobar
+ * uno es darle el poder de la app, así que `approve` solo lo acepta `origin: "ui"`. `revoke` también lo acepta
+ * la CLI, para cortar desde el servidor un dispositivo perdido.
+ */
+const devices = {
+  /** Los dispositivos vigentes (sin los revocados), el más nuevo primero. */
+  list: base.output(z.array(Device)),
+  /** Las solicitudes de emparejamiento que esperan aprobación y no vencieron. */
+  pending: base.output(z.array(PendingPairing)),
+  /** Aprueba una solicitud desde un dispositivo ya emparejado. Solo `ui`; `BAD_REQUEST` si el código venció o no existe. */
+  approve: base.input(z.object({ code: PairingCode })).output(Device),
+  /** Revoca un dispositivo: su llave deja de valer en la próxima request. `NOT_FOUND` si no existe. */
+  revoke: base.input(z.object({ id: DeviceId })),
+};
+
+export const contract = { system, events, connections, artifacts, issues, trackers, projects, packs, prs, chats, repos, runs, decisions, learnings, metrics, defs, imports, devices };
 export type Contract = typeof contract;

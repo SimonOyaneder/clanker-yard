@@ -10,6 +10,7 @@ import type {
   ConnectionStatus,
   Conventions,
   DecisionId,
+  DeviceId,
   DefKind,
   Effort,
   Event,
@@ -1138,3 +1139,27 @@ export const runRoleCosts = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.runId, t.role] })],
 );
+
+/**
+ * Dispositivos emparejados con un core en modo servidor (`devices/devices.ts`): solo el SHA-256 de su llave.
+ * Revocar deja la fila con `revoked_at`, así el hash no vuelve a valer aunque alguien lo reinserte en una solicitud.
+ */
+export const devices = sqliteTable("devices", {
+  id: text().$type<DeviceId>().primaryKey(),
+  name: text().notNull(),
+  keyHash: text("key_hash").notNull().unique(),
+  approvedBy: text("approved_by").$type<"server" | "app">().notNull(),
+  createdAt: integer("created_at").notNull(),
+  lastSeenAt: integer("last_seen_at"),
+  revokedAt: integer("revoked_at"),
+});
+
+/** Solicitudes de emparejamiento: duran 10 minutos y se aprueban una vez (`device_id` queda puesto). */
+export const devicePairings = sqliteTable("device_pairings", {
+  code: text().primaryKey(),
+  name: text().notNull(),
+  keyHash: text("key_hash").notNull(),
+  createdAt: integer("created_at").notNull(),
+  expiresAt: integer("expires_at").notNull(),
+  deviceId: text("device_id").$type<DeviceId>(),
+});

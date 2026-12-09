@@ -1,10 +1,12 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { ClientOrigin, UI_KEY_HEADER } from "@clanker/api";
+import { ClientOrigin, PAIR_PATH, UI_KEY_HEADER } from "@clanker/api";
 import { hashUiKey } from "@clanker/api/node";
 import { ORPCError, onError } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/node";
+import { createDevices, type Devices } from "../devices/devices";
+import { BadRequestError } from "../errors/domain";
 import { newId } from "../store/conventions";
 import { createMcpHandler } from "../mcp/server";
 import { createDevRouter, type DevTools } from "./dev-router";
@@ -24,6 +26,8 @@ export interface StartServerOptions extends Omit<RouterDeps, "bootId" | "started
   uiKeyHash?: string;
   /** Monta el router `dev` y sus tools MCP (`DevTools`). Sin él un core nunca los sirve. */
   dev?: DevTools;
+  /** Puerto fijo en 127.0.0.1; por defecto uno libre. El modo servidor lo fija para que `tailscale serve` lo encuentre. */
+  port?: number;
 }
 
 export interface CoreServer {
@@ -51,16 +55,20 @@ function explainInputValidation(error: unknown): unknown {
 }
 
 /**
- * Sirve la API por HTTP en 127.0.0.1 con puerto aleatorio: `/rpc` (oRPC) y `/mcp` (MCP). Antes de
- * cualquiera, cada request debe traer el token y su Host y su Origin deben ser los esperados (contra DNS
- * rebinding: una página ajena que apunte su dominio a 127.0.0.1 manda otro Host u Origin). `/rpc` además
- * pide un `x-clanker-origin` válido, y `ui` solo con la llave de la app (`uiKeyHash`); `/mcp` es siempre origin `mcp`.
+ * Sirve la API por HTTP en 127.0.0.1 con puerto aleatorio (o `port`): `/rpc` (oRPC) y `/mcp` (MCP). Antes de
+ * cualquiera, cada request debe traer el token (o la llave de un dispositivo emparejado) y su Host y su Origin
+ * deben ser los esperados (contra DNS rebinding: una página ajena que apunte su dominio a 127.0.0.1 manda otro
+ * Host u Origin). `/rpc` además pide un `x-clanker-origin` válido, y `ui` solo con la llave de la app
+ * (`uiKeyHash`) o de un dispositivo; `/mcp` es siempre origin `mcp`. Con `publicUrl` (modo servidor, `docs/server.md`)
+ * vale también el Host y el Origin de esa URL y se sirve `/pair` sin credenciales para emparejar dispositivos.
  */
 export async function startServer(opts: StartServerOptions): Promise<CoreServer> {
   const token = randomBytes(32).toString("base64url");
   const bootId = opts.bootId ?? newId("boot");
-  const allowedOrigins = new Set(opts.allowedOrigins);
-  const router = createRouter({ ...opts, bootId, startedAt: Date.now() });
+  const publicUrl = opts.publicUrl === undefined ? undefined : new URL(opts.publicUrl);
+  const allowedOrigins = new Set([...(opts.allowedOrigins ?? []), ...(publicUrl ? [publicUrl.origin] : [])]);
+  const devices = opts.devices ?? createDevices({ store: opts.store });
+  const router = createRouter({ ...opts, devices, bootId, startedAt: Date.now() });
   const served = opts.dev ? { ...router, dev: createDevRouter({ flows: opts.flows, dev: opts.dev }) } : router;
   const mcp = createMcpHandler(served, opts.coreVersion, { dev: opts.dev !== undefined });
   const handler = new RPCHandler(served, {
@@ -79,16 +87,27 @@ export async function startServer(opts: StartServerOptions): Promise<CoreServer>
   });
 
   const server = createServer(async (req, res) => {
-    const host = `127.0.0.1:${(server.address() as AddressInfo).port}`;
-    const rejection = authorize(req, { host, token, allowedOrigins });
-    if (rejection) return reject(res, rejection);
-    if (new URL(req.url ?? "/", `http://${host}`).pathname === "/mcp") return mcp(req, res);
+    const local = `127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const hosts = new Set([local, ...(publicUrl ? [publicUrl.host] : [])]);
+    const pathname = new URL(req.url ?? "/", `http://${local}`).pathname;
+    const place = checkPlace(req, { hosts, allowedOrigins });
+    if (place) return reject(res, place);
+    if (pathname === PAIR_PATH || pathname.startsWith(`${PAIR_PATH}/`)) {
+      if (!publicUrl) return reject(res, { status: 404, message: "Este core no tiene el modo servidor encendido (--public-url)." });
+      return servePairing(req, res, pathname, devices);
+    }
+    const auth = authenticate(req, token, devices);
+    if (auth === undefined) {
+      return reject(res, { status: 401, message: "Falta el token: envía Authorization: Bearer <token> (está en core.json) o la llave de un dispositivo emparejado." });
+    }
+    if (pathname === "/mcp") return mcp(req, res);
 
     const origin = ClientOrigin.safeParse(req.headers["x-clanker-origin"]);
     if (!origin.success) {
       return reject(res, { status: 400, message: "Falta x-clanker-origin: debe ser ui, cli o mcp." });
     }
-    const uiKey = hasUiKey(req.headers[UI_KEY_HEADER], opts.uiKeyHash);
+    // La llave de un dispositivo emparejado vale como la llave de la app: lo aprobó una persona.
+    const uiKey = auth === "device" || hasUiKey(req.headers[UI_KEY_HEADER], opts.uiKeyHash);
     if (origin.data === "ui" && !uiKey) {
       return reject(res, { status: 403, message: "El origin ui exige la llave de la app: solo la app puede declararse ui; usa cli o mcp." });
     }
@@ -98,7 +117,7 @@ export async function startServer(opts: StartServerOptions): Promise<CoreServer>
 
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
-    server.listen(0, "127.0.0.1", resolve);
+    server.listen(opts.port ?? 0, "127.0.0.1", resolve);
   });
   const { port } = server.address() as AddressInfo;
 
@@ -125,23 +144,63 @@ interface Rejection {
   message: string;
 }
 
-/** El rechazo con su status HTTP, o `undefined` si el Host, el Origin y el token son los esperados. */
-function authorize(
-  req: IncomingMessage,
-  expected: { host: string; token: string; allowedOrigins: ReadonlySet<string> },
-): Rejection | undefined {
-  if (req.headers.host !== expected.host) {
-    return { status: 403, message: `Host no permitido: se esperaba ${expected.host}.` };
+/**
+ * El rechazo si el Host o el Origin no son los esperados (contra DNS rebinding), o `undefined`. En modo servidor
+ * vale también el Host de la URL pública, por si el proxy lo conserva.
+ */
+function checkPlace(req: IncomingMessage, expected: { hosts: ReadonlySet<string>; allowedOrigins: ReadonlySet<string> }): Rejection | undefined {
+  if (req.headers.host === undefined || !expected.hosts.has(req.headers.host)) {
+    return { status: 403, message: `Host no permitido: se esperaba ${[...expected.hosts].join(" o ")}.` };
   }
   const origin = req.headers.origin;
   if (origin !== undefined && !expected.allowedOrigins.has(origin)) {
     return { status: 403, message: `Origin no permitido: ${origin}.` };
   }
-  if (!hasBearer(req.headers.authorization, expected.token)) {
-    return {
-      status: 401,
-      message: "Falta el token: envía Authorization: Bearer <token> (está en core.json).",
-    };
+}
+
+/** Quién llama: con el token del arranque (`core.json`), con la llave de un dispositivo, o nadie (`undefined`). */
+function authenticate(req: IncomingMessage, token: string, devices: Devices): "token" | "device" | undefined {
+  const header = req.headers.authorization;
+  if (!header?.startsWith("Bearer ")) return undefined;
+  const given = header.slice("Bearer ".length);
+  if (sameSecret(given, token)) return "token";
+  if (devices.authenticate(given)) return "device";
+}
+
+const MAX_PAIR_BODY = 4_096;
+
+/** `POST /pair` y `GET /pair/<código>?keyHash=...` (`devices/devices.ts`): sin credenciales, pero con el Host y el Origin ya revisados. */
+async function servePairing(req: IncomingMessage, res: ServerResponse, pathname: string, devices: Devices): Promise<void> {
+  const json = (status: number, body: unknown): void => {
+    res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(body));
+  };
+  try {
+    if (req.method === "POST" && pathname === PAIR_PATH) {
+      let size = 0;
+      const chunks: Buffer[] = [];
+      for await (const chunk of req as AsyncIterable<Buffer>) {
+        size += chunk.length;
+        if (size > MAX_PAIR_BODY) return reject(res, { status: 413, message: "La solicitud es demasiado grande." });
+        chunks.push(chunk);
+      }
+      let body: unknown;
+      try {
+        body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      } catch {
+        return reject(res, { status: 400, message: "La solicitud debe ser JSON." });
+      }
+      return json(201, devices.request(body));
+    }
+    const code = pathname.slice(PAIR_PATH.length + 1);
+    if (req.method === "GET" && code !== "" && !code.includes("/")) {
+      const keyHash = new URL(req.url ?? "/", "http://x").searchParams.get("keyHash") ?? "";
+      return json(200, { status: devices.status(code, keyHash) });
+    }
+    return reject(res, { status: 404, message: "Ruta de emparejamiento desconocida." });
+  } catch (error) {
+    if (error instanceof BadRequestError) return reject(res, { status: 400, message: error.message });
+    console.error(error);
+    return reject(res, { status: 500, message: "Error interno del core." });
   }
 }
 
@@ -152,9 +211,8 @@ function hasUiKey(header: string | string[] | undefined, expectedHash: string | 
   return given.length === wanted.length && timingSafeEqual(given, wanted);
 }
 
-function hasBearer(header: string | undefined, token: string): boolean {
-  if (!header?.startsWith("Bearer ")) return false;
-  const given = Buffer.from(header.slice("Bearer ".length));
-  const wanted = Buffer.from(token);
-  return given.length === wanted.length && timingSafeEqual(given, wanted);
+function sameSecret(given: string, wanted: string): boolean {
+  const a = Buffer.from(given);
+  const b = Buffer.from(wanted);
+  return a.length === b.length && timingSafeEqual(a, b);
 }

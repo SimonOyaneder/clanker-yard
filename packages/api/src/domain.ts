@@ -26,6 +26,8 @@ export const LearningId = prefixedId("lrn");
 export type LearningId = z.infer<typeof LearningId>;
 export const ChatId = prefixedId("chat");
 export type ChatId = z.infer<typeof ChatId>;
+export const DeviceId = prefixedId("dvc");
+export type DeviceId = z.infer<typeof DeviceId>;
 
 /** SHA-256 del contenido en hex: la identidad de un artefacto. */
 export const ArtifactHash = z
@@ -151,6 +153,9 @@ export const EventType = z.enum([
   "breaker.opened",
   "breaker.closed",
   "import.completed",
+  "device.pairing_requested",
+  "device.paired",
+  "device.revoked",
   "error",
 ]);
 export type EventType = z.infer<typeof EventType>;

@@ -66,6 +66,7 @@ import { createRecipes, readRecipe, type ScriptedRecipe } from "./recipe/recipe"
 import { createRecipeTester } from "./recipe/recipe-test";
 import { createSlots } from "./slots/slots";
 import { startServer, type CoreServer, type StartServerOptions } from "./server/server";
+import { createDevices } from "./devices/devices";
 import { newId } from "./store/conventions";
 import type { Store } from "./store/store";
 import { prChats } from "./store/schema";
@@ -101,8 +102,13 @@ const SETTLE_MS = 5_000;
 /** Con Watch encendido, cada cuánto se sondea un wait además de sus señales: la reconciliación de 10 min del diseño. */
 const WATCH_SAFETY_PROBE_SEC = 600;
 
-export interface StartCoreOptions extends Pick<StartServerOptions, "coreVersion" | "onShutdown" | "allowedOrigins" | "uiKeyHash" | "dev"> {
+export interface StartCoreOptions extends Pick<StartServerOptions, "coreVersion" | "onShutdown" | "allowedOrigins" | "uiKeyHash" | "dev" | "port" | "publicUrl"> {
   incomingReview?: CoreConfig["incomingReview"];
+  /**
+   * Modo servidor: la carpeta de root donde `sudo clanker-pair <código>` aprueba un dispositivo
+   * (`devices/devices.ts`, `docs/server.md`). Sin ella, un dispositivo solo se aprueba desde otro ya emparejado.
+   */
+  pairingDir?: string;
   store: Store;
   dataDir: string;
   /** Quien arma los runtimes la comparte: `claude-sdk` pide a `claudeCredentials` su credencial en cada run. */
@@ -483,6 +489,9 @@ export async function startCore(opts: StartCoreOptions): Promise<Core> {
     allowedOrigins: opts.allowedOrigins,
     uiKeyHash: opts.uiKeyHash,
     dev: opts.dev,
+    port: opts.port,
+    publicUrl: opts.publicUrl,
+    devices: createDevices({ store, approvalsDir: opts.pairingDir }),
   });
   if (opts.scheduler !== false) scheduler.start();
 

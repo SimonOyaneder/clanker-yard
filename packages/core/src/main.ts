@@ -7,7 +7,15 @@ import { logDirFor } from "@clanker/api/node";
 import { runCore } from "./daemon/core";
 
 const { values } = parseArgs({
-  options: { "data-dir": { type: "string" }, "log-dir": { type: "string" }, "ui-key-stdin": { type: "boolean" } },
+  options: {
+    "data-dir": { type: "string" },
+    "log-dir": { type: "string" },
+    "ui-key-stdin": { type: "boolean" },
+    // Modo servidor (`docs/server.md`): los tres van juntos, salvo `--pairing-dir`, que es opcional.
+    port: { type: "string" },
+    "public-url": { type: "string" },
+    "pairing-dir": { type: "string" },
+  },
   strict: true,
 });
 
@@ -25,7 +33,19 @@ if (uiKeyHash !== undefined && !/^[0-9a-f]{64}$/.test(uiKeyHash)) {
   process.exit(2);
 }
 
+let server: { port: number; publicUrl: string; pairingDir?: string } | undefined;
+if (values.port !== undefined || values["public-url"] !== undefined) {
+  const port = Number(values.port);
+  const publicUrl = values["public-url"];
+  if (!Number.isInteger(port) || port < 1 || port > 65_535 || publicUrl === undefined || !/^https?:\/\/[^/]+\/?$/.test(publicUrl)) {
+    console.error("El modo servidor pide --port <1-65535> y --public-url https://<host> (sin ruta).");
+    process.exit(2);
+  }
+  server = { port, publicUrl: new URL(publicUrl).origin, pairingDir: values["pairing-dir"] };
+}
+
 const result = await runCore({
+  server,
   uiKeyHash,
   dataDir,
   logDir: values["log-dir"] ?? logDirFor(dataDir),

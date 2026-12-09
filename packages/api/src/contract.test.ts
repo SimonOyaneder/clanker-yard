@@ -7,13 +7,14 @@ describe("contrato", () => {
     expect(API_MAJOR).toBeGreaterThan(2);
   });
 
-  test("exporta los routers system, events, connections, artifacts, issues, trackers, projects, packs, prs, chats, repos, runs, decisions, learnings, defs, metrics e imports con sus procedimientos", () => {
+  test("exporta los routers system, events, connections, artifacts, issues, trackers, projects, packs, prs, chats, repos, runs, decisions, learnings, defs, metrics, imports y devices con sus procedimientos", () => {
     expect(Object.keys(contract).sort()).toEqual([
       "artifacts",
       "chats",
       "connections",
       "decisions",
       "defs",
+      "devices",
       "events",
       "imports",
       "issues",
@@ -30,6 +31,9 @@ describe("contrato", () => {
     expect(Object.keys(contract.connections)).toEqual(["list", "setPat", "githubPatForm", "startDeviceFlow", "githubInstallations", "linearAuth", "testClaude", "testCodex", "codexStatus", "setClaudeApiKey", "disconnect"]);
     expect(Object.keys(contract.system).sort()).toEqual(["breakers", "health", "info", "lanes", "retryBreaker", "setLanes", "shutdown"]);
     expect(Object.keys(contract.events).sort()).toEqual(["latest", "list", "stream"]);
+    expect(Object.keys(contract.devices)).toEqual(["list", "pending", "approve", "revoke"]);
+    // Aprobar un dispositivo es darle el poder de la app: nada de `devices` sale por el MCP.
+    for (const procedure of Object.values(contract.devices)) expect(procedure["~orpc"].meta.mcp).toBeUndefined();
     expect(Object.keys(contract.artifacts)).toEqual(["get", "text"]);
     expect(Object.keys(contract.issues).sort()).toEqual(["createLocal", "get", "list"]);
     expect(Object.keys(contract.trackers)).toEqual(["projects"]);

@@ -34,12 +34,21 @@ const router = os.router({
       platform: "linux" as const,
       linearClientId: "linear-client",
       githubApp: false,
+      publicUrl: null,
     })),
     lanes: os.system.lanes.handler(() => ({ dev: { active: 0, capacity: 4 }, maintenance: { active: 0, capacity: 2 } })),
     setLanes: os.system.setLanes.handler(() => ({ dev: { active: 0, capacity: 4 }, maintenance: { active: 0, capacity: 2 } })),
     breakers: os.system.breakers.handler(() => []),
     retryBreaker: os.system.retryBreaker.handler(() => null),
     shutdown: os.system.shutdown.handler(() => {}),
+  },
+  devices: {
+    list: os.devices.list.handler(() => []),
+    pending: os.devices.pending.handler(() => []),
+    approve: os.devices.approve.handler(() => {
+      throw new Error("no se usa en este test");
+    }),
+    revoke: os.devices.revoke.handler(() => {}),
   },
   connections: {
     list: os.connections.list.handler(() => []),

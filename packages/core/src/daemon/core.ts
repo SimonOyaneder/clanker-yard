@@ -37,6 +37,8 @@ export interface RunCoreOptions {
    * nadie puede declararse `ui`.
    */
   uiKeyHash?: string;
+  /** Modo servidor (`docs/server.md`): puerto fijo, URL pública y carpeta de aprobaciones de `clanker-pair`. */
+  server?: { port: number; publicUrl: string; pairingDir?: string };
 }
 
 /**
@@ -121,6 +123,9 @@ export async function runCore(opts: RunCoreOptions): Promise<"running" | "starte
       ],
       coreVersion: pkg.version,
       uiKeyHash,
+      port: opts.server?.port,
+      publicUrl: opts.server?.publicUrl,
+      pairingDir: opts.server?.pairingDir,
       onShutdown: ({ drain }) => setImmediate(() => shutdown("system.shutdown", { drain })),
       watch: true,
     });
@@ -144,7 +149,7 @@ export async function runCore(opts: RunCoreOptions): Promise<"running" | "starte
       apiMajor: API_MAJOR,
       bootId: server.bootId,
     });
-    log.write("info", `core ${pkg.version} escuchando en 127.0.0.1:${server.port} (boot ${server.bootId})`);
+    log.write("info", `core ${pkg.version} escuchando en 127.0.0.1:${server.port} (boot ${server.bootId})${opts.server ? `, modo servidor en ${opts.server.publicUrl}` : ""}`);
     return "started";
   } catch (error) {
     crash("boot", error);

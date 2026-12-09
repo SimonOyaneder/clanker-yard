@@ -13,6 +13,7 @@ import type { PrRepublisher } from "../github/republisher";
 import { type Connections } from "../connections/connections";
 import { createTranscripts} from "../agents/transcripts";
 import type { Breakers } from "../breakers/breakers";
+import { createDevices, type Devices } from "../devices/devices";
 import type { Artifacts } from "../artifacts/artifacts";
 import { artifactTextPage } from "../artifacts/text";
 import type { Decisions } from "../decisions/decisions";
@@ -43,7 +44,7 @@ import { type Repos } from "../repos/repos";
 import { isMergeOffer } from "../watch/merge-reactions";
 import { eventsAfter } from "./event-stream";
 import { mapApiErrors } from "./api-errors";
-import { BadRequestError, requireUiOrigin } from "../errors/domain";
+import { BadRequestError, UiOnlyError, requireUiOrigin } from "../errors/domain";
 
 /** Lo que cada llamada trae consigo, venga por HTTP o en proceso (`createRouterClient`, MCP). */
 export interface CoreContext {
@@ -99,6 +100,13 @@ export interface RouterDeps {
   legacyImport: LegacyImporter;
   /** `prs.republish`. */
   republisher: PrRepublisher;
+  /** `devices.*` y la autenticación de los dispositivos en el servidor HTTP; sin él, uno sobre `store` sin aprobaciones por archivo. */
+  devices?: Devices;
+  /**
+   * Modo servidor (`docs/server.md`): la URL `https://...` por la que llegan los dispositivos (`tailscale serve`
+   * delante del puerto del core). El servidor HTTP acepta su Host y su Origin y sirve `/pair`; `system.info` la informa.
+   */
+  publicUrl?: string;
   coreVersion: string;
   bootId: string;
   /** ms epoch */
@@ -115,6 +123,7 @@ export function createRouter(deps: RouterDeps) {
   const schemaVersion = readSchemaVersion(store.db.$client);
   const { artifacts, flows, projects, repos, recipeTester } = deps;
   const metrics = createMetrics({ store });
+  const devices = deps.devices ?? createDevices({ store });
   const defWriter = createDefWriter({ defs: deps.defs, flows: deps.flows });
   const stepDetails = createStepDetails({ store, logDir: defaultLogDir(deps.dataDir) });
   const transcripts = createTranscripts({ store, home: deps.dataDir });
@@ -165,6 +174,7 @@ export function createRouter(deps: RouterDeps) {
         platform,
         linearClientId: deps.connections.linearClientId,
         githubApp: deps.connections.githubAppConfigured,
+        publicUrl: deps.publicUrl ?? null,
       })),
       lanes: os.system.lanes.handler(() => deps.lanes.usage()),
       breakers: os.system.breakers.handler(() => deps.breakers.list()),
@@ -444,6 +454,16 @@ export function createRouter(deps: RouterDeps) {
         )) {
           yield withEventMeta(event, { id: String(event.seq) });
         }
+      }),
+    },
+    devices: {
+      list: os.devices.list.handler(() => devices.list()),
+      pending: os.devices.pending.handler(() => devices.pending()),
+      approve: os.devices.approve.handler(({ input, context }) => devices.approve(input.code, context.origin)),
+      revoke: os.devices.revoke.handler(({ input, context }) => {
+        // Revocar corta el acceso de una persona: no es de un agente (MCP), sí de la CLI en el servidor.
+        if (context.origin === "mcp") throw new UiOnlyError("Un dispositivo se revoca desde la app o con la CLI en el servidor.");
+        devices.revoke(input.id, context.origin);
       }),
     },
   });
