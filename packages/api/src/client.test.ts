@@ -115,7 +115,10 @@ const router = os.router({
     create: os.projects.create.handler(() => {
       throw new Error("no se usa en este test");
     }),
-    defaults: os.projects.defaults.handler(() => ({ defaultFlowId: null, defaultProfileId: null, parallel: 1, maxCostUsd: null })),
+    defaults: os.projects.defaults.handler(() => ({ defaultFlowId: null, defaultProfileId: null, profileRouting: null, parallel: 1, maxCostUsd: null })),
+    profileChoice: os.projects.profileChoice.handler(() => {
+      throw new Error("no se usa en este test");
+    }),
     setDefaults: os.projects.setDefaults.handler(() => {
       throw new Error("no se usa en este test");
     }),

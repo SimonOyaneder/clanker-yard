@@ -1,10 +1,13 @@
 import type { PackInfo, ProjectDefaults, ProjectDefaultsPatch, Repo } from "@clanker/api"
 import { maxCostProblem, parallelProblem, type FieldProblems } from "@/lib/project-settings"
+import { draftOfRouting, routingOf, routingProblem, sameRouting, type RoutingDraft } from "@/lib/profile-routing"
 
 /** Los defaults de proyectos nuevos tal como se editan: `parallel` y `maxCostUsd` son el texto de su campo. */
 export interface DefaultsDraft {
   defaultFlowId: string | null
   defaultProfileId: string | null
+  /** Rige en vivo sobre los proyectos sin balanceo propio, no solo sobre los nuevos. */
+  profileRouting: RoutingDraft
   parallel: string
   maxCostUsd: string
 }
@@ -13,13 +16,18 @@ export function draftOfDefaults(defaults: ProjectDefaults): DefaultsDraft {
   return {
     defaultFlowId: defaults.defaultFlowId,
     defaultProfileId: defaults.defaultProfileId,
+    profileRouting: draftOfRouting(defaults.profileRouting),
     parallel: String(defaults.parallel),
     maxCostUsd: defaults.maxCostUsd === null ? "" : String(defaults.maxCostUsd),
   }
 }
 
 export const sameDefaults = (a: DefaultsDraft, b: DefaultsDraft) =>
-  a.defaultFlowId === b.defaultFlowId && a.defaultProfileId === b.defaultProfileId && a.parallel.trim() === b.parallel.trim() && a.maxCostUsd.trim() === b.maxCostUsd.trim()
+  a.defaultFlowId === b.defaultFlowId &&
+  a.defaultProfileId === b.defaultProfileId &&
+  sameRouting(a.profileRouting, b.profileRouting) &&
+  a.parallel.trim() === b.parallel.trim() &&
+  a.maxCostUsd.trim() === b.maxCostUsd.trim()
 
 export function defaultsProblems(draft: DefaultsDraft): FieldProblems {
   const problems: FieldProblems = {}
@@ -27,6 +35,8 @@ export function defaultsProblems(draft: DefaultsDraft): FieldProblems {
   if (parallel) problems.parallel = parallel
   const cost = maxCostProblem(draft.maxCostUsd)
   if (cost) problems.maxCostUsd = cost
+  const routing = routingProblem(draft.profileRouting)
+  if (routing) problems.profileRouting = routing
   return problems
 }
 
@@ -35,6 +45,7 @@ export function defaultsPatch(draft: DefaultsDraft, base: DefaultsDraft): Projec
   const patch: ProjectDefaultsPatch = {}
   if (draft.defaultFlowId !== base.defaultFlowId) patch.defaultFlowId = draft.defaultFlowId
   if (draft.defaultProfileId !== base.defaultProfileId) patch.defaultProfileId = draft.defaultProfileId
+  if (!sameRouting(draft.profileRouting, base.profileRouting)) patch.profileRouting = routingOf(draft.profileRouting)
   if (draft.parallel.trim() !== base.parallel.trim()) patch.parallel = Number(draft.parallel)
   if (draft.maxCostUsd.trim() !== base.maxCostUsd.trim()) patch.maxCostUsd = draft.maxCostUsd.trim() === "" ? null : Number(draft.maxCostUsd)
   return patch
@@ -44,6 +55,7 @@ export function defaultsPatch(draft: DefaultsDraft, base: DefaultsDraft): Projec
 export const DEFAULTS_FIELD_LABELS = {
   defaultFlowId: "flujo",
   defaultProfileId: "perfil",
+  profileRouting: "balanceo de perfiles",
   parallel: "corridas a la vez",
   maxCostUsd: "tope de gasto",
 } as const satisfies Record<keyof ProjectDefaults, string>

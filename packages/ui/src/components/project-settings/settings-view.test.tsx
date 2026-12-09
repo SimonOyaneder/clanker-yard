@@ -70,6 +70,23 @@ test("cambiar reviewRounds y guardar manda solo flowParams, con un toast que lo 
   await waitFor(() => expect(update).toHaveBeenLastCalledWith({ id: project.id, flowParams: { repo: "repo_x" } }))
 })
 
+test("el balanceo propio parte del perfil por defecto, se guarda como profileRouting y quitarlo vuelve al de Ajustes", async () => {
+  const { project, update, rerender } = await setup()
+  const routing = screen.getByRole("region", { name: "Balanceo de perfiles" })
+  expect(within(routing).getByText(/rige el de Ajustes de la app y, si no hay uno, el perfil por defecto \(medio\)/)).toBeTruthy()
+  expect((await within(routing).findByText(/Ahora, con lo guardado: medio\./)).parentElement?.textContent).toContain("Sin balanceo: el perfil fijo")
+
+  fireEvent.click(within(routing).getByRole("button", { name: /Armar balanceo/ }))
+  save()
+
+  await waitFor(() => expect(update).toHaveBeenCalledWith({ id: project.id, profileRouting: [{ profile: "medio", maxUsage: 80 }, { profile: "eco", maxUsage: null }] }))
+  rerender({ ...project, profileRouting: [{ profile: "medio", maxUsage: 80 }, { profile: "eco", maxUsage: null }] })
+
+  fireEvent.click(within(routing).getByRole("button", { name: "Quitar balanceo" }))
+  save()
+  await waitFor(() => expect(update).toHaveBeenLastCalledWith({ id: project.id, profileRouting: null }))
+})
+
 test("el proyecto del tracker se cambia con el mismo selector y se guarda como trackerRef", async () => {
   // Un proyecto viejo guardaba un nombre en vez del id: el selector lo dice y pide elegir uno.
   const { project, update } = await setup({ trackerRef: "boundaries" })
@@ -126,7 +143,7 @@ test("el índice lleva a cada sección y marca la que se clicó", async () => {
 
   expect(scrolled).toEqual(["settings-limits"])
   expect(within(nav).getByRole("button", { name: "Apilado y gasto" }).getAttribute("aria-current")).toBe("location")
-  expect(within(nav).getAllByRole("button").map((b) => b.textContent)).toEqual(["Repos", "Proyecto del tracker", "Filtros de la cola", "Mapeo de estados", "Flujo y parámetros", "Apilado y gasto", "Convenciones", "Exportar e importar", "Archivo del proyecto"])
+  expect(within(nav).getAllByRole("button").map((b) => b.textContent)).toEqual(["Repos", "Proyecto del tracker", "Filtros de la cola", "Mapeo de estados", "Flujo y parámetros", "Balanceo de perfiles", "Apilado y gasto", "Convenciones", "Exportar e importar", "Archivo del proyecto"])
 })
 
 test("la ayuda de un parámetro avisa que otro flujo lo lee con otro default", async () => {

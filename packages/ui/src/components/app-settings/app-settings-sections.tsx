@@ -4,6 +4,7 @@ import { type FormEvent, useState } from "react"
 import { toast } from "sonner"
 import { useAppData } from "@/app-data"
 import { DefSelect } from "@/components/def-option"
+import { ProfileRoutingEditor } from "@/components/profile-routing-editor"
 import { Hint, Pill } from "@/components/common"
 import { LaneStepper } from "@/components/project/lanes-control"
 import { Field, Section } from "@/components/settings-form/settings-fields"
@@ -305,6 +306,26 @@ export function DefaultsSection({ draft, update, problems, flows, profiles }: De
           />
         </Field>
       </div>
+    </Section>
+  )
+}
+
+export function ProfileRoutingSection({ draft, update, problems, profiles }: Omit<DefaultsProps, "flows">) {
+  return (
+    <Section
+      id="profile-routing"
+      title="Balanceo de perfiles"
+      description="Reparte las corridas entre perfiles según cuánto llevas usado de cada plan: por ejemplo, Claude hasta el 80 % y después Codex. Rige desde la próxima corrida de cada proyecto que no tiene balanceo propio, también el inbox."
+    >
+      <ProfileRoutingEditor
+        id="defaults-routing"
+        value={draft.profileRouting}
+        onChange={(profileRouting) => update({ profileRouting })}
+        profiles={profiles}
+        startFrom={draft.defaultProfileId}
+        error={problems.profileRouting}
+        emptyText="Sin balanceo: cada proyecto corre con su perfil fijo, salvo los que tienen balanceo propio en sus Ajustes."
+      />
     </Section>
   )
 }

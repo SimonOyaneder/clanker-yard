@@ -8,6 +8,7 @@ import type { Engine } from "../flows/engine";
 import type { FetchOutcome } from "../git/remote";
 import { freshIssueBranch } from "../projects/branch-name";
 import { PrCommandError } from "./pr-commands";
+import type { ProfileRouter } from "../projects/profile-routing";
 import type { Projects } from "../projects/projects";
 import { prParents, pullRequests, runs } from "../store/schema";
 import type { Store } from "../store/store";
@@ -22,6 +23,8 @@ export interface PrRepublisherDeps {
   repos: Pick<Repos, "config">;
   issues: Pick<Issues, "get">;
   projects: Pick<Projects, "get">;
+  /** El perfil de cada `republish-pr`: el balanceo del proyecto de la issue. */
+  profiles: Pick<ProfileRouter, "profileFor">;
   flows: Pick<Engine, "start" | "getRun">;
   connections: Pick<Connections, "githubClient">;
   prs: Pick<Prs, "get">;
@@ -232,7 +235,7 @@ export function createPrRepublisher(deps: PrRepublisherDeps): PrRepublisher {
           body: [(pull.body ?? "").trim(), `Reemplaza a #${row.number}`].filter(Boolean).join("\n\n"),
           draft: pull.draft,
         },
-        { projectId: issue.projectId, repoId: row.repoId, profile: project?.defaultProfileId ?? undefined, by: batch.by },
+        { projectId: issue.projectId, repoId: row.repoId, profile: deps.profiles.profileFor(project), by: batch.by },
       );
     } catch (error) {
       finish(e, { status: "failed", reason: messageOf(error) });

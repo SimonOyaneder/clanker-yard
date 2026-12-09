@@ -1,6 +1,7 @@
 import { FlowDef, type Event, type EventType} from "@clanker/api";
 import type { Defs } from "../defs/defs";
 import type { Engine } from "../flows/engine";
+import type { ProfileRouter } from "../projects/profile-routing";
 import type { Projects } from "../projects/projects";
 import type { Store } from "../store/store";
 import type { Repos } from "../repos/repos";
@@ -14,6 +15,8 @@ export interface TriggersDeps {
   store: Store;
   defs: Pick<Defs, "list" | "resolve">;
   projects: Pick<Projects, "get">;
+  /** El perfil de la corrida: el balanceo del proyecto que abrió el PR. */
+  profiles: Pick<ProfileRouter, "profileFor">;
   repos: Pick<Repos, "get" | "config">;
   flows: Pick<Engine, "start">;
   errors: ErrorReporter;
@@ -33,7 +36,7 @@ export interface TriggersDeps {
  * evento nuevo con la corrida anterior todavía viva no abre otra. Un flujo que no arranca (falta un
  * param, un rol) deja un evento `error` y no frena a los demás. Devuelve cómo dejar de escuchar.
  */
-export function startTriggers({ store, defs, projects, repos, flows, errors }: TriggersDeps): () => void {
+export function startTriggers({ store, defs, projects, profiles, repos, flows, errors }: TriggersDeps): () => void {
   function dispatch(event: Event): void {
     if (event.subject?.type !== "pr") return;
     const row = prById(store.db, event.subject.id);
@@ -48,7 +51,7 @@ export function startTriggers({ store, defs, projects, repos, flows, errors }: T
     const project = event.projectId ? projects.get(event.projectId) : undefined;
     // Lo que el evento da pisa a los `flowParams` del proyecto, que solo cambian defaults.
     const available: Record<string, unknown> = { ...project?.flowParams, ...event.payload, ...(pr && { pr }), prId: row.id, repo: row.repoId, branch: row.headRef };
-    const profile = project?.defaultProfileId || undefined;
+    const profile = profiles.profileFor(project);
 
     for (const slug of new Set(defs.list("flow").map((def) => def.slug))) {
       // El flujo que gana para este repo; uno que ya no valida lo reporta quien lo lance.

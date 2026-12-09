@@ -28,6 +28,7 @@ import type {
   PrChat,
   PrState,
   ProjectId,
+  ProfileRouting,
   ProjectKind,
   ProjectStatus,
   RepoId,
@@ -367,6 +368,8 @@ export const projects = sqliteTable(
     trackerAccount: text("tracker_account"),
     defaultFlowId: text("default_flow_id"),
     defaultProfileId: text("default_profile_id"),
+    /** El balanceo de perfiles propio (`ProfileRouting`); `null` usa el de Ajustes. */
+    profileRouting: text("profile_routing", { mode: "json" }).$type<ProfileRouting>(),
     parallel: integer().notNull().default(1),
     stackOn: text("stack_on").$type<StackOn>().notNull().default("ci_green"),
     maxStackDepth: integer("max_stack_depth"),

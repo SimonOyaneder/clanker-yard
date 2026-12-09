@@ -9,6 +9,7 @@ import {
   type SDKMessage,
   type SDKResultMessage,
 } from "@anthropic-ai/claude-agent-sdk";
+import type { ClaudeStatus } from "@clanker/api";
 import { killGroup, type Procs } from "../../procs/procs";
 import { usdToMicros } from "../../store/conventions";
 import {
@@ -34,6 +35,7 @@ import { createEventQueue } from "../event-queue";
 import { CLAUDE_OPTIONS, CLAUDE_RUNTIME_ID } from "./models";
 import { agentEnv, toOptions } from "./options";
 import { credentialMismatch, noteSignals, outcomeOf, type Signals } from "./outcome";
+import { usageOf } from "./probe";
 import { startRecording } from "./record";
 import { skillDirs, watchDirs } from "./skills-watch";
 import { createTranscriptAppender, detailOf, transcriptFile } from "../transcripts";
@@ -66,6 +68,11 @@ export interface ClaudeRuntimeOptions {
   procs?: Procs;
   /** Cuánto tarda en caer con SIGKILL el grupo de un proceso que siguió vivo tras su SIGTERM (cancelar, pausar, interrumpir). Por defecto `KILL_GROUP_AFTER_MS`. */
   killAfterMs?: number;
+  /**
+   * Recibe el uso de la suscripción que trae cada `rate_limit_event` de un run con suscripción (las ventanas de 5 h y
+   * 7 días): el core lo guarda para el balanceo de perfiles. No se llama con API key. Un throw aquí se ignora.
+   */
+  onUsage?: (usage: NonNullable<ClaudeStatus["usage"]>) => void;
   /**
    * `CLANKER_RECORD`: una carpeta donde dejar el guion del runtime fake de cada run (`record.ts`).
    * Sin ella no se graba nada.
@@ -245,6 +252,13 @@ export function createClaudeRuntime(options: ClaudeRuntimeOptions): AgentRuntime
             const tool = toolNames.get(block.tool_use_id);
             if (tool !== undefined) events.push({ type: "tool_end", tool });
           }
+        }
+      } else if (message.type === "rate_limit_event" && credentials.mode === "subscription" && options.onUsage) {
+        const reported = usageOf(message.rate_limit_info, undefined);
+        try {
+          if (reported) options.onUsage(reported);
+        } catch {
+          // El uso es informativo: no corta el run.
         }
       } else if (message.type === "result") {
         final = message;

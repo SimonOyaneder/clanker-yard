@@ -50,6 +50,29 @@ export type StatusMapping = z.infer<typeof StatusMapping>;
 
 const ProjectRepos = z.array(ProjectRepo);
 const MaxCostUsd = z.number().positive().nullable();
+
+/**
+ * Un eslabón del balanceo de perfiles: el perfil (slug) y hasta qué uso del plan de sus runtimes se usa. `maxUsage`
+ * es un porcentaje (1 a 100) que se compara con la ventana más llena de cada runtime del perfil (5 h o 7 días en
+ * Claude, las de Codex); `null` es sin tope. Un runtime sin plan que medir (opencode, Claude con API key) cuenta 0 %,
+ * y uno con el breaker abierto (cuota agotada, login vencido) cuenta 100 %.
+ */
+export const ProfileRoute = z.object({
+  profile: z.string().min(1),
+  maxUsage: z.int().min(1).max(100).nullable(),
+});
+export type ProfileRoute = z.infer<typeof ProfileRoute>;
+
+/**
+ * El balanceo de perfiles: al empezar una corrida gana el primer perfil cuyos runtimes están todos bajo su tope; si
+ * ninguno lo está, el último. La corrida lo conserva hasta terminar. Un perfil no se repite.
+ */
+export const ProfileRouting = z
+  .array(ProfileRoute)
+  .min(1, "el balanceo necesita al menos un perfil")
+  .max(6, "el balanceo admite hasta 6 perfiles")
+  .refine((routes) => new Set(routes.map((r) => r.profile)).size === routes.length, { message: "un perfil está dos veces en el balanceo" });
+export type ProfileRouting = z.infer<typeof ProfileRouting>;
 /** Pisos sobre el PR raíz (piso 0); `null` permite cualquier profundidad. */
 const MaxStackDepth = z.int().nonnegative().nullable();
 
@@ -74,8 +97,13 @@ export const ClankerProject = z.object({
   trackerAccount: z.string().min(1).nullable(),
   /** Slug del flujo con que corre `runs.start` si no se pide otro. */
   defaultFlowId: z.string().min(1).nullable(),
-  /** Slug del perfil con que corren los pasos agent. */
+  /** Slug del perfil con que corren los pasos agent cuando no rige ningún balanceo (`profileRouting`). */
   defaultProfileId: z.string().min(1).nullable(),
+  /**
+   * El balanceo propio del proyecto. `null` usa el de Ajustes (`ProjectDefaults.profileRouting`) y, sin él,
+   * `defaultProfileId`.
+   */
+  profileRouting: ProfileRouting.nullable(),
   /** En orden: el primero es el repo por defecto. */
   repos: ProjectRepos,
   /** Qué issues entran a la cola. */
@@ -166,6 +194,8 @@ const patchShape = {
   trackerAccount: z.string().min(1).optional(),
   defaultFlowId: z.string().min(1).nullable().optional(),
   defaultProfileId: z.string().min(1).nullable().optional(),
+  /** `null` vuelve al balanceo de Ajustes. */
+  profileRouting: ProfileRouting.nullable().optional(),
   /** Reemplaza la lista entera. */
   repos: ProjectRepos.optional(),
   queueFilter: IssueFilter.optional(),
@@ -218,6 +248,11 @@ export type InboxedIssue = z.infer<typeof InboxedIssue>;
 export const ProjectDefaults = z.object({
   defaultFlowId: z.string().min(1).nullable(),
   defaultProfileId: z.string().min(1).nullable(),
+  /**
+   * La excepción a "no toca los proyectos que ya existen": rige en vivo sobre cada proyecto sin balanceo propio
+   * (también el inbox). `null` es sin balanceo: cada proyecto corre con su `defaultProfileId`.
+   */
+  profileRouting: ProfileRouting.nullable(),
   parallel: z.int().positive(),
   maxCostUsd: MaxCostUsd,
 });
@@ -242,6 +277,8 @@ export const ProjectConfig = z.strictObject({
   trackerAccount: z.string().min(1).nullable().default(null),
   defaultFlowId: z.string().min(1).nullable().default(null),
   defaultProfileId: z.string().min(1).nullable().default(null),
+  /** Sin valor, importar no lo cambia. */
+  profileRouting: ProfileRouting.nullable().optional(),
   repos: z
     .array(z.strictObject({ name: z.string().min(1), remote: RepoRemote.nullable(), labels: z.array(z.string().min(1)).default([]) }))
     .default([]),
@@ -271,3 +308,16 @@ export const ProjectImportResult = z.object({
   changes: z.array(DefChange),
 });
 export type ProjectImportResult = z.infer<typeof ProjectImportResult>;
+
+/** Qué perfil elegiría hoy el balanceo para un proyecto (`projects.profileChoice`). */
+export const ProfileChoice = z.object({
+  /** `null` si no rige balanceo y el proyecto no tiene perfil. */
+  profile: z.string().min(1).nullable(),
+  /** De dónde sale: el balanceo del proyecto, el de Ajustes o el perfil fijo. */
+  source: z.enum(["project", "defaults", "fixed"]),
+  /** Una línea para la persona: por qué ese perfil (por ejemplo, qué runtime pasó su tope). */
+  reason: z.string(),
+  /** El uso que se miró, en % por runtime (`claude-sdk`, `codex`...); un runtime sin plan que medir no aparece. */
+  usage: z.record(z.string(), z.number()),
+});
+export type ProfileChoice = z.infer<typeof ProfileChoice>;

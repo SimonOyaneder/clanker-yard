@@ -2,7 +2,7 @@ import type { PackInfo, ProjectDefaults, Repo } from "@clanker/api"
 import { expect, test } from "vitest"
 import { defaultsPatch, defaultsProblems, draftOfDefaults, orgsWithoutPack, undoDefaults } from "@/lib/app-settings"
 
-const defaults: ProjectDefaults = { defaultFlowId: "techlead", defaultProfileId: null, parallel: 2, maxCostUsd: null }
+const defaults: ProjectDefaults = { defaultFlowId: "techlead", defaultProfileId: null, profileRouting: null, parallel: 2, maxCostUsd: null }
 
 test("el patch lleva solo lo que cambió, con el tope vacío como null", () => {
   const base = draftOfDefaults(defaults)

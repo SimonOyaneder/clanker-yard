@@ -27,6 +27,7 @@ import { createMetrics } from "../metrics/metrics";
 import { type Packs } from "../packs/packs";
 import { type Defs } from "../defs/defs";
 import { createDefWriter} from "../defs/write";
+import type { ProfileRouter } from "../projects/profile-routing";
 import { ProjectNotFoundError, type Projects } from "../projects/projects";
 import type { ProjectConfigs } from "../projects/config";
 import { type RepoConfigExporter } from "../repo-config/export";
@@ -64,6 +65,8 @@ export interface RouterDeps {
   /** `issues.toInbox`; sin él, responde que este core no tiene inbox. */
   issueInbox?: IssueInbox;
   projects: Projects;
+  /** El balanceo de perfiles: `projects.profileChoice` y el perfil de los rebases a pedido. */
+  profiles: ProfileRouter;
   packs: Packs;
   repos: Repos;
   /** `repos.syncConfig`. */
@@ -140,7 +143,7 @@ export function createRouter(deps: RouterDeps) {
     return deps.chats;
   };
   const prDetails = createPrDetails({ store, repoConfig: (id) => repos.config(id), connections: deps.connections, workspaces: deps.workspaces });
-  const prCommands = createPrCommands({ store, repos, connections: deps.connections, packs: deps.packs, prs, cache: prCache, flows, projects });
+  const prCommands = createPrCommands({ store, repos, connections: deps.connections, packs: deps.packs, prs, cache: prCache, flows, projects, profiles: deps.profiles });
   const localPublish = createLocalPublish({ store, repos, flows });
   const projectOrNotFound = (id: ProjectId) => {
     const project = projects.get(id);
@@ -300,6 +303,7 @@ export function createRouter(deps: RouterDeps) {
         deps.scheduler.boostIssue({ projectId: id, issueId, boosted }, context.origin),
       ),
       queue: os.projects.queue.handler(({ input }) => deps.queue.of(input.id)),
+      profileChoice: os.projects.profileChoice.handler(({ input }) => deps.profiles.choose(input.id === undefined ? undefined : projectOrNotFound(input.id))),
       summary: os.projects.summary.handler(({ input: { id, ...filter } }) => metrics.summary(projectOrNotFound(id).id, filter)),
     },
     packs: {

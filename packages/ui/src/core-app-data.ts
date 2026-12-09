@@ -84,6 +84,7 @@ export function createCoreAppData(client: CoreClient): AppData {
     setLanes: (patch) => client.system.setLanes(patch),
     projectDefaults: () => client.projects.defaults(),
     setProjectDefaults: (patch) => client.projects.setDefaults(patch),
+    profileChoice: (id) => client.projects.profileChoice(id ? { id } : {}),
     packs: () => client.packs.list(),
     installPack: (path) => client.packs.install({ path }),
     removePack: (id) => client.packs.remove({ id }),

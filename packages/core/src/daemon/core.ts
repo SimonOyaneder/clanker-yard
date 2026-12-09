@@ -114,6 +114,7 @@ export async function runCore(opts: RunCoreOptions): Promise<"running" | "starte
           credentials: connections.claudeCredentials,
           home: opts.dataDir,
           procs,
+          onUsage: connections.updateClaudeUsage,
           // Con `CLANKER_RECORD=<carpeta>` cada run deja su guion del runtime fake ahí.
           record: process.env.CLANKER_RECORD ? resolve(process.env.CLANKER_RECORD) : undefined,
         }),

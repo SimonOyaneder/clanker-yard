@@ -1,4 +1,5 @@
 import type {
+  ProfileChoice,
   AgentSessionId,
   InboxedIssue,
   ToInbox,
@@ -125,6 +126,8 @@ export interface AppData extends Partial<ChatData> {
   projectDefaults(): Promise<ProjectDefaults>
   /** Cambia los defaults de proyectos nuevos; lo que no se pasa no cambia, rige sin reiniciar el core y no toca los proyectos que ya existen. */
   setProjectDefaults(patch: ProjectDefaultsPatch): Promise<ProjectDefaults>
+  /** El perfil con que empezaría ahora una corrida del proyecto según su balanceo (sin proyecto, el de Ajustes) y por qué. */
+  profileChoice(projectId?: ProjectId): Promise<ProfileChoice>
   /** Los packs activos (reglas de una organización) con su versión, su alcance y si vienen con la app. */
   packs(): Promise<PackInfo[]>
   /** Instala (o actualiza) el pack de una carpeta; rige sin reiniciar el core. El mensaje del rechazo dice qué archivo y campo fallan. */

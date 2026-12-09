@@ -48,6 +48,7 @@ describe("create", () => {
       trackerAccount: null,
       defaultFlowId: null,
       defaultProfileId: null,
+      profileRouting: null,
       repos: [],
       queueFilter: {},
       conventions: {},
@@ -115,7 +116,7 @@ describe("defaults de proyectos nuevos", () => {
   const local = { name: "Demo", tracker: "local" } as const;
 
   test("sin nada guardado: sin flujo ni perfil, 1 en paralelo y sin tope", () => {
-    expect(projects.defaults()).toEqual({ defaultFlowId: null, defaultProfileId: null, parallel: 1, maxCostUsd: null });
+    expect(projects.defaults()).toEqual({ defaultFlowId: null, defaultProfileId: null, profileRouting: null, parallel: 1, maxCostUsd: null });
   });
 
   test("un proyecto nuevo toma los defaults que no pidió y lo que pide manda; los existentes no cambian", () => {
@@ -137,7 +138,7 @@ describe("defaults de proyectos nuevos", () => {
     defs.save({ kind: "flow", slug: "techlead", scope: "builtin", body: {}, source: "builtin" });
     projects.setDefaults({ defaultFlowId: "techlead", parallel: 2 }, "ui");
 
-    expect(projects.setDefaults({ maxCostUsd: 1 }, "ui")).toEqual({ defaultFlowId: "techlead", defaultProfileId: null, parallel: 2, maxCostUsd: 1 });
+    expect(projects.setDefaults({ maxCostUsd: 1 }, "ui")).toEqual({ defaultFlowId: "techlead", defaultProfileId: null, profileRouting: null, parallel: 2, maxCostUsd: 1 });
     expect(projects.setDefaults({ defaultFlowId: null }, "ui").defaultFlowId).toBeNull();
     expect(() => projects.setDefaults({ defaultFlowId: "nope" }, "ui")).toThrow(InvalidProjectError);
     expect(projects.defaults().parallel).toBe(2);
@@ -170,6 +171,54 @@ describe("defaults de proyectos nuevos", () => {
     expect(await client.projects.setDefaults({ parallel: 4 })).toMatchObject({ parallel: 4 });
     expect((await client.projects.create({ slug: "demo", name: "Demo", tracker: "local" })).parallel).toBe(4);
     await expect(client.projects.setDefaults({ defaultProfileId: "nope" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+});
+
+describe("balanceo de perfiles", () => {
+  const local = { name: "Demo", tracker: "local" } as const;
+  const chain = [{ profile: "claude", maxUsage: 80 }, { profile: "codex", maxUsage: null }];
+  beforeEach(() => {
+    defs.save({ kind: "profile", slug: "claude", scope: "user", body: { roles: {} }, source: "ui" });
+    defs.save({ kind: "profile", slug: "codex", scope: "user", body: { roles: {} }, source: "ui" });
+  });
+
+  test("se guarda en el proyecto y en Ajustes, null vuelve a heredar, y un perfil que no existe se rechaza sin guardar", () => {
+    const project = create({ ...local, slug: "demo" }, "ui");
+
+    expect(project.profileRouting).toBeNull();
+    expect(projects.update(project.id, { profileRouting: chain }, "ui").profileRouting).toEqual(chain);
+    expect(events("project.updated").at(-1)).toMatchObject({ payload: { fields: ["profileRouting"] } });
+    expect(projects.update(project.id, { profileRouting: null }, "ui").profileRouting).toBeNull();
+    expect(projects.setDefaults({ profileRouting: chain }, "ui").profileRouting).toEqual(chain);
+    expect(() => projects.update(project.id, { profileRouting: [{ profile: "nope", maxUsage: null }] }, "ui")).toThrow(/No existe el perfil "nope" del balanceo/);
+    expect(() => projects.setDefaults({ profileRouting: [{ profile: "nope", maxUsage: null }] }, "ui")).toThrow(InvalidProjectError);
+    expect(projects.defaults().profileRouting).toEqual(chain);
+  });
+
+  test("por la API: el contrato rechaza un perfil repetido o un tope fuera de rango, y profileChoice dice qué perfil va", async () => {
+    const client = createRouterClient(
+      createRouter(withPrs({
+        store,
+        connections: {} as never,
+        issues: createIssues({ store }),
+        ...apiDeps(store, "/tmp/clanker"),
+        coreVersion: "0",
+        bootId: "boot",
+        startedAt: 0,
+        dataDir: "/tmp/clanker",
+        onShutdown: () => {},
+      })),
+      { context: { origin: "mcp" } },
+    );
+    const demo = await client.projects.create({ slug: "demo", name: "Demo", tracker: "local", defaultProfileId: "codex" });
+
+    await expect(client.projects.update({ id: demo.id, profileRouting: [{ profile: "claude", maxUsage: 80 }, { profile: "claude", maxUsage: null }] })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(client.projects.setDefaults({ profileRouting: [{ profile: "claude", maxUsage: 101 }] })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(await client.projects.profileChoice({ id: demo.id })).toMatchObject({ profile: "codex", source: "fixed" });
+    await client.projects.setDefaults({ profileRouting: chain });
+    expect(await client.projects.profileChoice({ id: demo.id })).toMatchObject({ profile: "claude", source: "defaults" });
+    expect(await client.projects.profileChoice({})).toMatchObject({ profile: "claude", source: "defaults" });
+    await expect(client.projects.profileChoice({ id: newId("prj") })).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 });
 

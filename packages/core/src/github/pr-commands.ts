@@ -7,6 +7,7 @@ import type { Store } from "../store/store";
 import type { Connections } from "../connections/connections";
 import type { Repos } from "../repos/repos";
 import type { Engine } from "../flows/engine";
+import type { ProfileRouter } from "../projects/profile-routing";
 import type { Projects } from "../projects/projects";
 import { livePrFlow, prById } from "./pr-rows";
 import { commentOnPr } from "./comment";
@@ -37,6 +38,8 @@ export interface PrCommandsDeps {
   /** Para `publishLocal`, que arranca `promote-local`. */
   flows: Pick<Engine, "start">;
   projects: Pick<Projects, "get">;
+  /** El perfil del rebase: el balanceo del proyecto que abrió el PR. */
+  profiles: Pick<ProfileRouter, "profileFor">;
 }
 
 export interface PrCommands {
@@ -68,7 +71,7 @@ export interface PrCommands {
   applyLocalPatch(input: LocalPrPatch, by: ClientOrigin): RunId;
 }
 
-export function createPrCommands({ store, repos, connections, packs, prs, cache, flows, projects }: PrCommandsDeps): PrCommands {
+export function createPrCommands({ store, repos, connections, packs, prs, cache, flows, projects, profiles }: PrCommandsDeps): PrCommands {
   const packOf = (ref: PrRef) => packs.packFor({ githubOrg: ref.repo.split("/")[0]! });
   const label = ({ repo, number }: PrRef) => `${repo}#${number}`;
   /** La fila del PR en el caché; los pedidos que la necesitan solo valen para PRs que Watch o `pr.publish` ya registraron. */
@@ -147,7 +150,7 @@ export function createPrCommands({ store, repos, connections, packs, prs, cache,
         "promote-local",
         { type: "pr", id: row.id },
         { prId: row.id, repo: row.repoId, branch: row.headRef, base: row.baseRef },
-        { ...(projectId && { projectId }), repoId: row.repoId, ...(project?.defaultProfileId && { profile: project.defaultProfileId }), by },
+        { ...(projectId && { projectId }), repoId: row.repoId, profile: profiles.profileFor(project), by },
       );
     },
 

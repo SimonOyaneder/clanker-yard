@@ -51,13 +51,13 @@ const save = () => fireEvent.click(screen.getByRole("button", { name: /Guardar c
 test("cada sección dice en una línea para qué sirve, y el pack se explica sin jerga", async () => {
   await setup()
 
-  for (const name of ["Carriles", "Reviews automáticas", "Packs", "Proyectos nuevos", "Avanzado"]) {
+  for (const name of ["Carriles", "Reviews automáticas", "Packs", "Proyectos nuevos", "Balanceo de perfiles", "Avanzado"]) {
     const section = screen.getByRole("region", { name })
     expect(within(section).getByRole("heading", { name }).nextElementSibling?.textContent?.length).toBeGreaterThan(30)
   }
   expect(within(screen.getByRole("region", { name: "Packs" })).getByText(/reglas y convenciones de tu organización: bot de review, CI, estilo de PRs/)).toBeTruthy()
   const nav = screen.getByRole("navigation", { name: "Secciones de Ajustes" })
-  expect(within(nav).getAllByRole("button").map((b) => b.textContent)).toEqual(["Carriles", "Reviews automáticas", "Packs", "Proyectos nuevos", "Avanzado"])
+  expect(within(nav).getAllByRole("button").map((b) => b.textContent)).toEqual(["Carriles", "Reviews automáticas", "Packs", "Proyectos nuevos", "Balanceo de perfiles", "Avanzado"])
 })
 
 test("los carriles usan el mismo control que Operación y cambian la capacidad al instante", async () => {
@@ -140,6 +140,31 @@ test("cambiar los defaults de proyectos nuevos manda solo lo que cambió y el to
   save()
 
   await waitFor(() => expect(setProjectDefaults).toHaveBeenCalledWith({ parallel: 3, maxCostUsd: 5 }))
+})
+
+test("el balanceo de perfiles se arma con dos filas, avisa lo que no sirve y guarda la cadena; después dice qué perfil iría", async () => {
+  const { data } = await setup()
+  const setProjectDefaults = vi.spyOn(data, "setProjectDefaults")
+  const routing = screen.getByRole("region", { name: "Balanceo de perfiles" })
+  expect(within(routing).getByText(/Sin balanceo: cada proyecto corre con su perfil fijo/)).toBeTruthy()
+  expect((await within(routing).findByText(/Ahora, con lo guardado: sin perfil\./)).parentElement?.textContent).toContain("Claude 86 %")
+
+  fireEvent.click(within(routing).getByRole("button", { name: /Armar balanceo/ }))
+
+  // La primera fila recibe tope para que se pueda llegar a la segunda.
+  expect((within(routing).getByLabelText("Tope de uso del perfil 1") as HTMLInputElement).value).toBe("80")
+  expect((within(routing).getByLabelText("Tope de uso del perfil 2") as HTMLInputElement).value).toBe("")
+  fireEvent.change(within(routing).getByLabelText("Tope de uso del perfil 1"), { target: { value: "150" } })
+  expect(within(routing).getByRole("alert").textContent).toContain("entero de 1 a 100")
+  fireEvent.change(within(routing).getByLabelText("Tope de uso del perfil 1"), { target: { value: "" } })
+  expect(within(routing).getByText(/nunca se usaría/)).toBeTruthy()
+  fireEvent.change(within(routing).getByLabelText("Tope de uso del perfil 1"), { target: { value: "70" } })
+  fireEvent.click(within(routing).getByRole("button", { name: "Bajar el perfil 1" }))
+  save()
+
+  await waitFor(() => expect(setProjectDefaults).toHaveBeenCalledWith({ profileRouting: [{ profile: "medio", maxUsage: null }, { profile: "eco", maxUsage: 70 }] }))
+  expect(toast).toHaveBeenCalledWith(expect.stringContaining("balanceo de perfiles"), expect.anything())
+  expect((await within(routing).findByText(/Ahora, con lo guardado: medio\./)).parentElement?.textContent).toContain("Va medio")
 })
 
 test("avanzado muestra la carpeta de datos y el client_id de Linear, solo lectura, con dónde cambiarlos", async () => {

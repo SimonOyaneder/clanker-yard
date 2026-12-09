@@ -36,6 +36,7 @@ export function createMemoryAppData(now = Date.now()): AppData & ChatData {
       trackerAccount: "clanker-yard",
       defaultFlowId: "de-issue-a-pr",
       defaultProfileId: "medio",
+      profileRouting: null,
       repos: [],
       queueFilter: {},
       conventions: {},
@@ -59,6 +60,7 @@ export function createMemoryAppData(now = Date.now()): AppData & ChatData {
       trackerAccount: "clanker-yard",
       defaultFlowId: "de-issue-a-pr",
       defaultProfileId: "eco",
+      profileRouting: null,
       repos: [],
       queueFilter: {},
       conventions: {},
@@ -422,7 +424,7 @@ export function createMemoryAppData(now = Date.now()): AppData & ChatData {
   const skipped = new Set<IssueId>()
   // Los topes por defecto del core: dev 4, mantenimiento 2.
   const capacities = { dev: 4, maintenance: 2 }
-  const defaults: ProjectDefaults = { defaultFlowId: null, defaultProfileId: null, parallel: 1, maxCostUsd: null }
+  const defaults: ProjectDefaults = { defaultFlowId: null, defaultProfileId: null, profileRouting: null, parallel: 1, maxCostUsd: null }
   let packsStore: PackInfo[] = [{ id: "base", version: 2, origin: "factory", activate: { githubOrgs: ["base-org"], trackerWorkspaces: ["base"] } }]
   const lanesNow = (): Lanes => {
     const holding = (lane: Run["lane"]) => runs.filter((r) => r.lane === lane && (r.status === "running" || r.status === "waiting" || r.status === "paused")).length
@@ -632,6 +634,7 @@ export function createMemoryAppData(now = Date.now()): AppData & ChatData {
         trackerAccount: input.trackerAccount ?? null,
         defaultFlowId: input.defaultFlowId ?? defaults.defaultFlowId,
         defaultProfileId: input.defaultProfileId ?? defaults.defaultProfileId,
+        profileRouting: null,
         repos: input.repos?.map(({ repoId, labels = [] }) => ({ repoId, labels })) ?? [],
         queueFilter: input.queueFilter ?? {},
         conventions: input.conventions ?? {},
@@ -701,6 +704,25 @@ export function createMemoryAppData(now = Date.now()): AppData & ChatData {
     setProjectDefaults: async (patch) => {
       Object.assign(defaults, Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined)))
       return { ...defaults }
+    },
+    // El demo no mide planes: Claude va al 86 % y Codex al 12 %, y un perfil es de Codex si su slug lo dice.
+    profileChoice: async (projectId) => {
+      const project = projectId ? projectOf(projectId) : undefined
+      const routing = project?.profileRouting ?? defaults.profileRouting
+      const fixed = project ? project.defaultProfileId : defaults.defaultProfileId
+      const usage = { "claude-sdk": 86, codex: 12 }
+      if (routing === null) return { profile: fixed, source: "fixed", reason: fixed ? `Sin balanceo: el perfil fijo, ${fixed}.` : "Sin balanceo ni perfil fijo.", usage }
+      const source = project?.profileRouting ? "project" : "defaults"
+      const percent = (slug: string) => (slug.includes("codex") ? usage.codex : usage["claude-sdk"])
+      const skipped: string[] = []
+      for (const route of routing) {
+        if (route.maxUsage === null || percent(route.profile) < route.maxUsage) {
+          return { profile: route.profile, source, reason: `${skipped.join("; ")}${skipped.length ? ". " : ""}Va ${route.profile}.`, usage }
+        }
+        skipped.push(`${route.profile} pasa su tope de ${route.maxUsage} %`)
+      }
+      const last = routing[routing.length - 1]!.profile
+      return { profile: last, source, reason: `${skipped.join("; ")}. Todos pasan su tope: va el último, ${last}.`, usage }
     },
     packs: async () => packsStore.map((p) => ({ ...p })),
     installPack: async (path) => {

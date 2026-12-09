@@ -40,7 +40,11 @@ export interface Projects {
    * ya no existe se ignora al crear.
    */
   defaults(): ProjectDefaults;
-  /** Cambia los defaults de proyectos nuevos (lo que no se pasa no cambia) sin tocar proyectos existentes. Lanza `InvalidProjectError` si el flujo o el perfil no existen. */
+  /**
+   * Cambia los defaults de proyectos nuevos (lo que no se pasa no cambia) sin tocar proyectos existentes, salvo
+   * `profileRouting`, que rige en vivo sobre los proyectos sin balanceo propio. Lanza `InvalidProjectError` si el
+   * flujo o algún perfil no existen.
+   */
   /** Emite `project.defaults_changed` con los campos que llegaron y quién lo pidió. */
   setDefaults(patch: ProjectDefaultsPatch, by: Origin): ProjectDefaults;
   /**
@@ -86,16 +90,19 @@ const STATUS_EVENT = {
 } as const;
 
 const DEFAULTS_KEY = "project_defaults";
-const BASE_DEFAULTS: ProjectDefaults = { defaultFlowId: null, defaultProfileId: null, parallel: 1, maxCostUsd: null };
+const BASE_DEFAULTS: ProjectDefaults = { defaultFlowId: null, defaultProfileId: null, profileRouting: null, parallel: 1, maxCostUsd: null };
 
 export function createProjects({ store, defs }: { store: Store; defs: Defs }): Projects {
-  /** El flujo y el perfil por defecto se guardan por slug: tienen que resolver a una def viva. */
-  function assertDefaults({ defaultFlowId, defaultProfileId }: Pick<ProjectPatch, "defaultFlowId" | "defaultProfileId">) {
+  /** El flujo, el perfil por defecto y los del balanceo se guardan por slug: tienen que resolver a una def viva. */
+  function assertDefaults({ defaultFlowId, defaultProfileId, profileRouting }: Pick<ProjectPatch, "defaultFlowId" | "defaultProfileId" | "profileRouting">) {
     if (defaultFlowId && !defs.resolve("flow", defaultFlowId)) {
       throw new InvalidProjectError(`No existe el flujo "${defaultFlowId}" para usar por defecto.`);
     }
     if (defaultProfileId && !defs.resolve("profile", defaultProfileId)) {
       throw new InvalidProjectError(`No existe el perfil "${defaultProfileId}" para usar por defecto.`);
+    }
+    for (const { profile } of profileRouting ?? []) {
+      if (!defs.resolve("profile", profile)) throw new InvalidProjectError(`No existe el perfil "${profile}" del balanceo de perfiles.`);
     }
   }
 
@@ -172,6 +179,7 @@ export function createProjects({ store, defs }: { store: Store; defs: Defs }): P
         trackerAccount: input.trackerAccount ?? null,
         defaultFlowId,
         defaultProfileId,
+        profileRouting: null,
         parallel: input.parallel ?? fallback.parallel,
         stackOn: input.stackOn,
         maxStackDepth: input.maxStackDepth ?? null,

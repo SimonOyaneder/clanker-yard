@@ -1039,7 +1039,7 @@ exports[`tools > lista las tools de lectura, las de escritura y las acciones, co
       "openWorldHint": false,
       "readOnlyHint": true,
     },
-    "description": "Lee los valores por defecto de un proyecto nuevo: flujo, perfil, cupo de corridas en paralelo y tope de gasto por corrida.",
+    "description": "Lee los valores por defecto de un proyecto nuevo (flujo, perfil, cupo de corridas en paralelo y tope de gasto por corrida) y el balanceo de perfiles global (\`profileRouting\`).",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "additionalProperties": false,
@@ -1054,7 +1054,7 @@ exports[`tools > lista las tools de lectura, las de escritura y las acciones, co
       "idempotentHint": true,
       "openWorldHint": false,
     },
-    "description": "Cambia los valores por defecto de proyectos nuevos. Solo se guardan los campos presentes; los proyectos existentes no cambian.",
+    "description": "Cambia los valores por defecto de proyectos nuevos. Solo se guardan los campos presentes; los proyectos existentes no cambian, salvo \`profileRouting\` (el balanceo de perfiles: lista ordenada de \`{ profile, maxUsage }\`), que rige desde la próxima corrida de cada proyecto sin balanceo propio.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
@@ -1095,6 +1095,43 @@ exports[`tools > lista las tools de lectura, las de escritura y las acciones, co
           "exclusiveMinimum": 0,
           "maximum": 9007199254740991,
           "type": "integer",
+        },
+        "profileRouting": {
+          "anyOf": [
+            {
+              "items": {
+                "properties": {
+                  "maxUsage": {
+                    "anyOf": [
+                      {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                      },
+                      {
+                        "type": "null",
+                      },
+                    ],
+                  },
+                  "profile": {
+                    "minLength": 1,
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "profile",
+                  "maxUsage",
+                ],
+                "type": "object",
+              },
+              "maxItems": 6,
+              "minItems": 1,
+              "type": "array",
+            },
+            {
+              "type": "null",
+            },
+          ],
         },
       },
       "type": "object",
@@ -1231,6 +1268,43 @@ exports[`tools > lista las tools de lectura, las de escritura y las acciones, co
           "exclusiveMinimum": 0,
           "maximum": 9007199254740991,
           "type": "integer",
+        },
+        "profileRouting": {
+          "anyOf": [
+            {
+              "items": {
+                "properties": {
+                  "maxUsage": {
+                    "anyOf": [
+                      {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                      },
+                      {
+                        "type": "null",
+                      },
+                    ],
+                  },
+                  "profile": {
+                    "minLength": 1,
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "profile",
+                  "maxUsage",
+                ],
+                "type": "object",
+              },
+              "maxItems": 6,
+              "minItems": 1,
+              "type": "array",
+            },
+            {
+              "type": "null",
+            },
+          ],
         },
         "queueFilter": {
           "properties": {
@@ -1543,6 +1617,24 @@ exports[`tools > lista las tools de lectura, las de escritura y las acciones, co
       "type": "object",
     },
     "name": "project_queue",
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
+    "description": "Dice qué perfil usaría ahora una corrida nueva de un proyecto según su balanceo de perfiles y el uso conocido de cada plan (Claude, Codex), y por qué. Sin \`id\`, el balanceo de Ajustes. No consulta a los proveedores.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "id": {
+          "pattern": "^prj_[0-9A-HJKMNP-TV-Z]{26}$",
+          "type": "string",
+        },
+      },
+      "type": "object",
+    },
+    "name": "profile_choice",
   },
   {
     "annotations": {
