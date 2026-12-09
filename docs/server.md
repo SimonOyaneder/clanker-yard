@@ -34,7 +34,30 @@ Requisitos: Ubuntu (probado en 26.04), Tailscale conectado y los certificados HT
    corriendo ahí sigue cuando vuelvas a él con "Usar el core de este computador".
 
 En modo servidor la app no ofrece "Salir y detener agentes" ni los logs locales, y no abre rutas en el editor ni el
-selector de carpetas: las rutas son del servidor. Un repo se registra escribiendo su ruta en el servidor.
+selector de carpetas: las rutas son del servidor.
+
+## Repos en el servidor
+
+`repos.clone` (tool MCP `clone_repo`) clona `owner/name` de GitHub en `<datos>/repos/<owner>/<name>` con la cuenta
+conectada y lo registra: el token pasa por el askpass del core y nunca queda en el checkout, cuyo `origin` es la URL
+https pública. Un repo cuya receta necesita docker (Postgres, Redis) no corre ahí: el usuario `clanker` no tiene docker
+a propósito, porque el grupo `docker` equivale a root.
+
+El login de Linear redirige a `127.0.0.1:48721`, que es el computador del navegador y no el servidor. Mientras no haya
+un reenvío en la app, conéctalo con un túnel abierto durante el login: `ssh -N -L 48721:127.0.0.1:48721 <servidor>`.
+
+## MCP del servidor
+
+La entrada `clanker` de `.mcp.json` (`clanker mcp`) habla con el core local, y lo lanza si no corre. Para usar el MCP del
+servidor, empareja una llave de alcance `mcp`, que solo sirve para `/mcp` (siempre con origin `mcp`, como un agente) y
+nunca para `/rpc`:
+
+```
+node scripts/server/pair-mcp.ts https://<máquina>.<tailnet>.ts.net
+```
+
+El script pide el código, espera que lo apruebes (Ajustes > Dispositivos o `sudo clanker-pair`), guarda la llave en
+`~/.config/clanker/mcp-<host>.key` (0600) e imprime el `claude mcp add` para registrarlo como `clanker-server`.
 
 ## Dispositivos y su llave
 
@@ -60,4 +83,5 @@ No protege todavía: los agentes corren con el mismo usuario que el core, así q
 otro usuario o en un contenedor sin la carpeta de datos) es lo siguiente. Mientras tanto, usa un PAT clásico con solo
 `repo` y sin autorizar el SSO de organizaciones que no quieras exponer.
 
-Pendiente: la web y la app móvil (servir la UI desde el core), recibir webhooks y el aislamiento de los agentes.
+Pendiente: la web y la app móvil (servir la UI desde el core), el reenvío del login de Linear desde la app, recibir
+webhooks y el aislamiento de los agentes.
