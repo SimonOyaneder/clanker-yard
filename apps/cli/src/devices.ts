@@ -12,11 +12,11 @@ export const devicesList: Command = {
     const [devices, pending]: [Device[], PendingPairing[]] = await Promise.all([client.devices.list(), client.devices.pending()]);
     if (args.includes("--json")) return ctx.write(JSON.stringify({ devices, pending }, null, 2));
     if (devices.length === 0) ctx.write("Sin dispositivos emparejados. Empareja uno desde la app (Conexión al core) y apruébalo con sudo clanker-pair <código>.");
-    else ctx.write(formatTable([["Id", "Nombre", "Aprobado por", "Creado (UTC)", "Última vez (UTC)"], ...devices.map((d) => [d.id, d.name, d.approvedBy, when(d.createdAt), when(d.lastSeenAt)])]));
+    else ctx.write(formatTable([["Id", "Nombre", "Alcance", "Aprobado por", "Creado (UTC)", "Última vez (UTC)"], ...devices.map((d) => [d.id, d.name, d.scope, d.approvedBy, when(d.createdAt), when(d.lastSeenAt)])]));
     if (pending.length > 0) {
       ctx.write("");
       ctx.write("Esperando aprobación (sudo clanker-pair <código>):");
-      ctx.write(formatTable([["Código", "Nombre", "Vence (UTC)"], ...pending.map((p) => [p.code, p.name, when(p.expiresAt)])]));
+      ctx.write(formatTable([["Código", "Nombre", "Alcance", "Vence (UTC)"], ...pending.map((p) => [p.code, p.name, p.scope, when(p.expiresAt)])]));
     }
   },
 };

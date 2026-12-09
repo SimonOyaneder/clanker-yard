@@ -20,12 +20,20 @@ export type PairingCode = z.infer<typeof PairingCode>;
 
 const KeyHash = z.string().regex(/^[0-9a-f]{64}$/, "debe ser el SHA-256 de la llave, en hex");
 
+/**
+ * Qué puede hacer la llave: `app` vale como la llave de la app (una persona usando la app o la web); `mcp` solo sirve
+ * para `/mcp`, siempre con origin `mcp` (un agente en otra máquina que usa el MCP del core), nunca para `/rpc`.
+ */
+export const DeviceScope = z.enum(["app", "mcp"]);
+export type DeviceScope = z.infer<typeof DeviceScope>;
+
 /** Un dispositivo que puede hablar con el core. */
 export const Device = z.object({
   id: DeviceId,
   name: z.string(),
   /** Quién aprobó el emparejamiento: `server` (el archivo de `clanker-pair`) o `app` (otro dispositivo). */
   approvedBy: z.enum(["server", "app"]),
+  scope: DeviceScope,
   /** ms epoch */
   createdAt: z.int().nonnegative(),
   /** La última request del dispositivo, redondeada al minuto; `null` si nunca llamó. */
@@ -37,6 +45,7 @@ export type Device = z.infer<typeof Device>;
 export const PendingPairing = z.object({
   code: PairingCode,
   name: z.string(),
+  scope: DeviceScope,
   /** ms epoch */
   createdAt: z.int().nonnegative(),
   expiresAt: z.int().nonnegative(),
@@ -47,8 +56,9 @@ export type PendingPairing = z.infer<typeof PendingPairing>;
 export const PairRequest = z.object({
   name: z.string().trim().min(1, "falta el nombre del dispositivo").max(60),
   keyHash: KeyHash,
+  scope: DeviceScope.default("app"),
 });
-export type PairRequest = z.infer<typeof PairRequest>;
+export type PairRequest = z.input<typeof PairRequest>;
 
 /** La respuesta de `POST /pair`: el código que la persona aprueba y hasta cuándo vale. */
 export const PairTicket = z.object({ code: PairingCode, expiresAt: z.int().nonnegative() });

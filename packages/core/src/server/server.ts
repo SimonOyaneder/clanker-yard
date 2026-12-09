@@ -101,6 +101,9 @@ export async function startServer(opts: StartServerOptions): Promise<CoreServer>
       return reject(res, { status: 401, message: "Falta el token: envía Authorization: Bearer <token> (está en core.json) o la llave de un dispositivo emparejado." });
     }
     if (pathname === "/mcp") return mcp(req, res);
+    if (auth === "mcp-device") {
+      return reject(res, { status: 403, message: "Esta llave es solo para el MCP (/mcp): empareja la app con una llave propia." });
+    }
 
     const origin = ClientOrigin.safeParse(req.headers["x-clanker-origin"]);
     if (!origin.success) {
@@ -158,13 +161,17 @@ function checkPlace(req: IncomingMessage, expected: { hosts: ReadonlySet<string>
   }
 }
 
-/** Quién llama: con el token del arranque (`core.json`), con la llave de un dispositivo, o nadie (`undefined`). */
-function authenticate(req: IncomingMessage, token: string, devices: Devices): "token" | "device" | undefined {
+/**
+ * Quién llama: con el token del arranque (`core.json`), con la llave de un dispositivo (`device`, o `mcp-device` si
+ * solo vale para el MCP), o nadie (`undefined`).
+ */
+function authenticate(req: IncomingMessage, token: string, devices: Devices): "token" | "device" | "mcp-device" | undefined {
   const header = req.headers.authorization;
   if (!header?.startsWith("Bearer ")) return undefined;
   const given = header.slice("Bearer ".length);
   if (sameSecret(given, token)) return "token";
-  if (devices.authenticate(given)) return "device";
+  const device = devices.authenticate(given);
+  if (device) return device.scope === "mcp" ? "mcp-device" : "device";
 }
 
 const MAX_PAIR_BODY = 4_096;

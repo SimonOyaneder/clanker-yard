@@ -3,8 +3,8 @@ import { describe, expect, test, vi } from "vitest";
 import type { CliContext } from "./command";
 import { devicesList, devicesRevoke } from "./devices";
 
-const mac: Device = { id: "dvc_00000000000000000000000001", name: "Mac", approvedBy: "server", createdAt: Date.UTC(2026, 11, 9, 14, 0), lastSeenAt: null };
-const pending: PendingPairing = { code: "ABCD2345", name: "iPhone", createdAt: Date.UTC(2026, 11, 9, 14, 0), expiresAt: Date.UTC(2026, 11, 9, 14, 10) };
+const mac: Device = { id: "dvc_00000000000000000000000001", name: "Mac", approvedBy: "server", scope: "app", createdAt: Date.UTC(2026, 11, 9, 14, 0), lastSeenAt: null };
+const pending: PendingPairing = { code: "ABCD2345", name: "iPhone", scope: "mcp", createdAt: Date.UTC(2026, 11, 9, 14, 0), expiresAt: Date.UTC(2026, 11, 9, 14, 10) };
 
 function ctx(client: Record<string, unknown>) {
   const out: string[] = [];
@@ -26,12 +26,12 @@ describe("clanker devices", () => {
 
     expect(out.join("\n")).toBe(
       [
-        "Id                              Nombre  Aprobado por  Creado (UTC)      Última vez (UTC)",
-        "dvc_00000000000000000000000001  Mac     server        2026-12-09 14:00  nunca",
+        "Id                              Nombre  Alcance  Aprobado por  Creado (UTC)      Última vez (UTC)",
+        "dvc_00000000000000000000000001  Mac     app      server        2026-12-09 14:00  nunca",
         "",
         "Esperando aprobación (sudo clanker-pair <código>):",
-        "Código    Nombre  Vence (UTC)",
-        "ABCD2345  iPhone  2026-12-09 14:10",
+        "Código    Nombre  Alcance  Vence (UTC)",
+        "ABCD2345  iPhone  mcp      2026-12-09 14:10",
       ].join("\n"),
     );
   });

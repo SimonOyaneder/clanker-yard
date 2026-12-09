@@ -43,7 +43,7 @@ describe("emparejar", () => {
     const { key, keyHash, ticket } = await requested();
 
     expect(ticket).toEqual({ code: expect.stringMatching(/^[A-Z2-9]{8}$/), expiresAt: clock + PAIRING_TTL_MS });
-    expect(devices.pending()).toEqual([{ code: ticket.code, name: "Mac de Ana", createdAt: clock, expiresAt: ticket.expiresAt }]);
+    expect(devices.pending()).toEqual([{ code: ticket.code, name: "Mac de Ana", scope: "app", createdAt: clock, expiresAt: ticket.expiresAt }]);
     expect(devices.status(ticket.code, keyHash)).toBe("pending");
     expect(devices.authenticate(key)).toBeUndefined();
 
@@ -98,6 +98,17 @@ describe("emparejar", () => {
     expect(devices.pending()).toEqual([]);
   });
 
+  test("una solicitud para el MCP queda con ese alcance", async () => {
+    const { key, keyHash } = await newDeviceKey();
+    const ticket = devices.request({ name: "Claude Code", keyHash, scope: "mcp" });
+    expect(devices.pending()).toMatchObject([{ code: ticket.code, scope: "mcp" }]);
+    expect(() => devices.request({ name: "x", keyHash, scope: "root" })).toThrow(PairingError);
+
+    approveByFile(ticket.code);
+    expect(devices.status(ticket.code, keyHash)).toBe("approved");
+    expect(devices.authenticate(key)).toMatchObject({ name: "Claude Code", scope: "mcp" });
+  });
+
   test("aprobar desde otro dispositivo es solo de la app", async () => {
     const { key, keyHash, ticket } = await requested("iPhone");
 
@@ -149,10 +160,10 @@ describe("dispositivos", () => {
     expect(() => devices.revoke(mac.id, "cli")).toThrow(DeviceNotFoundError);
     // Los eventos nunca llevan la llave ni su hash: solo quién y qué dispositivo.
     expect(store.events.since(0).filter((e) => e.type.startsWith("device.")).map((e) => [e.type, e.origin, e.payload])).toEqual([
-      ["device.pairing_requested", "core", { name: "Mac" }],
-      ["device.paired", "ui", { deviceId: mac.id, name: "Mac", approvedBy: "app" }],
-      ["device.pairing_requested", "core", { name: "iPhone" }],
-      ["device.paired", "ui", { deviceId: expect.stringMatching(/^dvc_/), name: "iPhone", approvedBy: "app" }],
+      ["device.pairing_requested", "core", { name: "Mac", scope: "app" }],
+      ["device.paired", "ui", { deviceId: mac.id, name: "Mac", approvedBy: "app", scope: "app" }],
+      ["device.pairing_requested", "core", { name: "iPhone", scope: "app" }],
+      ["device.paired", "ui", { deviceId: expect.stringMatching(/^dvc_/), name: "iPhone", approvedBy: "app", scope: "app" }],
       ["device.revoked", "cli", { deviceId: mac.id, name: "Mac" }],
     ]);
   });

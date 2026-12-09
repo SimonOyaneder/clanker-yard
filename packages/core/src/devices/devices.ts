@@ -67,6 +67,7 @@ export function createDevices(opts: DevicesOptions): Devices {
     id: row.id,
     name: row.name,
     approvedBy: row.approvedBy,
+    scope: row.scope,
     createdAt: row.createdAt,
     lastSeenAt: row.lastSeenAt,
   });
@@ -98,10 +99,10 @@ export function createDevices(opts: DevicesOptions): Devices {
       }
       const taken = tx.db.select().from(devicesTable).where(eq(devicesTable.keyHash, pairing.keyHash)).get();
       if (taken) throw new PairingError("Esa llave ya se usó para otro dispositivo: empareja de nuevo desde el dispositivo.");
-      const row = { id: newId("dvc"), name: pairing.name, keyHash: pairing.keyHash, approvedBy, createdAt: now(), lastSeenAt: null, revokedAt: null };
+      const row = { id: newId("dvc"), name: pairing.name, keyHash: pairing.keyHash, approvedBy, scope: pairing.scope, createdAt: now(), lastSeenAt: null, revokedAt: null };
       tx.db.insert(devicesTable).values(row).run();
       tx.db.update(devicePairings).set({ deviceId: row.id }).where(eq(devicePairings.code, code)).run();
-      tx.emit({ type: "device.paired", origin: approvedBy === "app" ? "ui" : "core", payload: { deviceId: row.id, name: row.name, approvedBy } });
+      tx.emit({ type: "device.paired", origin: approvedBy === "app" ? "ui" : "core", payload: { deviceId: row.id, name: row.name, approvedBy, scope: row.scope } });
       console.info(`dispositivo emparejado: ${row.name} (${row.id}, aprobado por ${approvedBy})`);
       return toDevice(row);
     });
@@ -128,9 +129,9 @@ export function createDevices(opts: DevicesOptions): Devices {
         if (pending.length >= MAX_PENDING_PAIRINGS) {
           throw new PairingError(`Hay ${pending.length} emparejamientos esperando aprobación: espera a que venzan (10 minutos) o apruébalos.`);
         }
-        const row = { code: newCode(), name: parsed.data.name, keyHash: parsed.data.keyHash, createdAt: now(), expiresAt: now() + PAIRING_TTL_MS, deviceId: null };
+        const row = { code: newCode(), name: parsed.data.name, keyHash: parsed.data.keyHash, scope: parsed.data.scope, createdAt: now(), expiresAt: now() + PAIRING_TTL_MS, deviceId: null };
         tx.db.insert(devicePairings).values(row).run();
-        tx.emit({ type: "device.pairing_requested", origin: "core", payload: { name: row.name } });
+        tx.emit({ type: "device.pairing_requested", origin: "core", payload: { name: row.name, scope: row.scope } });
         return { code: row.code, expiresAt: row.expiresAt };
       });
     },
@@ -166,7 +167,7 @@ export function createDevices(opts: DevicesOptions): Devices {
     },
 
     pending() {
-      return pendingRows().map(({ code, name, createdAt, expiresAt }) => ({ code, name, createdAt, expiresAt }));
+      return pendingRows().map(({ code, name, scope, createdAt, expiresAt }) => ({ code, name, scope, createdAt, expiresAt }));
     },
 
     revoke(id, by) {

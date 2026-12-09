@@ -54,9 +54,9 @@ async function start(publicUrl: string | null = PUBLIC): Promise<CoreServer> {
 const base = (core: CoreServer) => `http://127.0.0.1:${core.port}`;
 
 /** Empareja un dispositivo de punta a punta: pide, aprueba con el archivo de `clanker-pair` y consulta. */
-async function pairDevice(core: CoreServer, name = "Mac") {
+async function pairDevice(core: CoreServer, name = "Mac", scope: "app" | "mcp" = "app") {
   const { key, keyHash } = await newDeviceKey();
-  const ticket = await requestPairing(base(core), { name, keyHash });
+  const ticket = await requestPairing(base(core), { name, keyHash, scope });
   expect(await pairingStatus(base(core), ticket.code, keyHash)).toBe("pending");
   writeFileSync(join(approvals, ticket.code), "", { mode: 0o644 });
   expect(await pairingStatus(base(core), ticket.code, keyHash)).toBe("approved");
@@ -127,6 +127,23 @@ describe("modo servidor", () => {
     expect(await raw(core, "/rpc/system/health", { ...headers, host: "otro.example.ts.net" })).toBe(403);
     expect(await raw(core, "/rpc/system/health", { ...headers, host: `127.0.0.1:${core.port}`, origin: "https://otro.example" })).toBe(403);
     expect(await raw(core, "/pair", { host: "otro.example.ts.net" })).toBe(403);
+  });
+
+  test("una llave solo para el MCP entra a /mcp como mcp y nunca a /rpc", async () => {
+    const core = await start();
+    const key = await pairDevice(core, "Claude Code", "mcp");
+
+    await expect(createClient({ url: core.url, token: key, origin: "ui" }).system.health()).rejects.toThrow();
+    await expect(createClient({ url: core.url, token: key, origin: "cli" }).system.health()).rejects.toThrow();
+    expect(await raw(core, "/rpc/system/health", { authorization: `Bearer ${key}`, "x-clanker-origin": "cli", host: `127.0.0.1:${core.port}` })).toBe(403);
+
+    const res = await fetch(`${base(core)}/mcp`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${key}`, "content-type": "application/json", accept: "application/json, text/event-stream" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
+    });
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain("list_repos");
   });
 
   test("un core local no sirve /pair", async () => {

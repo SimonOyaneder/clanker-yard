@@ -1,4 +1,4 @@
-import type { Device, PendingPairing } from "@clanker/api"
+import type { Device, DeviceScope, PendingPairing } from "@clanker/api"
 import { Laptop, Server, Smartphone } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
@@ -45,6 +45,15 @@ export function ConnectionSection({ link }: { link: ConnectionLink }) {
 
 // ───────────────────────── Dispositivos
 
+// Una llave `mcp` solo sirve para el MCP, como un agente; una `app`, como esta app.
+function ScopePill({ scope }: { scope: DeviceScope }) {
+  return scope === "mcp" ? (
+    <Pill className="bg-muted" hint="Llave de un cliente MCP (por ejemplo Claude Code en otro computador): usa las tools del MCP como un agente y no puede hacer lo que solo hace la app.">
+      solo MCP
+    </Pill>
+  ) : null
+}
+
 // Los dispositivos emparejados con un core en modo servidor: aprobar los que esperan y revocar los que ya no se usan.
 export function DevicesSection({ publicUrl }: { publicUrl: string }) {
   const appData = useAppData()
@@ -78,7 +87,7 @@ export function DevicesSection({ publicUrl }: { publicUrl: string }) {
     <Section
       id="devices"
       title="Dispositivos"
-      description={`Este core está en modo servidor en ${publicUrl}. Cada app o navegador que se conecta tiene su propia llave; aprobar uno le da el mismo poder que esta app.`}
+      description={`Este core está en modo servidor en ${publicUrl}. Cada app, navegador o cliente MCP que se conecta tiene su propia llave; aprobar una app le da el mismo poder que esta.`}
     >
       {query.data ? (
         <>
@@ -88,7 +97,9 @@ export function DevicesSection({ publicUrl }: { publicUrl: string }) {
                 <li key={p.code} className="flex items-center gap-3 border-b px-3 py-2.5 last:border-b-0">
                   <Smartphone className="size-4 flex-none text-muted-foreground" />
                   <div className="flex min-w-0 flex-1 flex-col">
-                    <span className="font-medium">{p.name}</span>
+                    <span className="flex items-center gap-2 font-medium">
+                      {p.name} <ScopePill scope={p.scope} />
+                    </span>
                     <span className="text-xs text-muted-foreground">
                       Código <code className="font-mono">{p.code}</code>, vence a las {at(p.expiresAt)}. Apruébalo solo si lo pediste tú.
                     </span>
@@ -111,6 +122,7 @@ export function DevicesSection({ publicUrl }: { publicUrl: string }) {
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <div className="flex items-center gap-2">
                       <span className="font-medium">{d.name}</span>
+                      <ScopePill scope={d.scope} />
                       <Pill hint={d.approvedBy === "server" ? "Lo aprobó alguien en el servidor con sudo clanker-pair." : "Lo aprobó otro dispositivo ya emparejado."}>
                         {d.approvedBy === "server" ? "aprobado en el servidor" : "aprobado desde la app"}
                       </Pill>

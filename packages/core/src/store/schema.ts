@@ -1149,6 +1149,8 @@ export const devices = sqliteTable("devices", {
   name: text().notNull(),
   keyHash: text("key_hash").notNull().unique(),
   approvedBy: text("approved_by").$type<"server" | "app">().notNull(),
+  /** `app`: vale como la llave de la app. `mcp`: solo `/mcp`, con origin `mcp` (un cliente MCP en otra máquina). */
+  scope: text().$type<"app" | "mcp">().notNull().default("app"),
   createdAt: integer("created_at").notNull(),
   lastSeenAt: integer("last_seen_at"),
   revokedAt: integer("revoked_at"),
@@ -1159,6 +1161,7 @@ export const devicePairings = sqliteTable("device_pairings", {
   code: text().primaryKey(),
   name: text().notNull(),
   keyHash: text("key_hash").notNull(),
+  scope: text().$type<"app" | "mcp">().notNull().default("app"),
   createdAt: integer("created_at").notNull(),
   expiresAt: integer("expires_at").notNull(),
   deviceId: text("device_id").$type<DeviceId>(),
