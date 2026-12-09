@@ -20,6 +20,8 @@ export interface AppActions {
   /** Abre la decisión en la bandeja (`/inbox/:decision`). */
   openDecision: (id: DecisionId) => void
   openNewProject: () => void
+  /** Abre el diálogo para mandar una issue de Linear al inbox. */
+  openSendToInbox: () => void
   /** Lanza el flujo del proyecto sobre la issue y avisa el resultado con un toast. */
   startRun: (project: ClankerProject, issue: CachedIssue) => Promise<void>
   /** Cambia cuántas corridas del carril dev puede tener el proyecto a la vez. */

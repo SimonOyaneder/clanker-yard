@@ -98,6 +98,9 @@ const router = os.router({
     createLocal: os.issues.createLocal.handler(() => {
       throw new Error("no se usa en este test");
     }),
+    toInbox: os.issues.toInbox.handler(() => {
+      throw new Error("no se usa en este test");
+    }),
   },
   trackers: {
     projects: os.trackers.projects.handler(() => {

@@ -41,6 +41,7 @@ async function setup({ entries = () => [], queueError, runs = () => [], decision
     editQueueFilters: vi.fn(),
     editFlow: vi.fn(),
     editTrackerProject: vi.fn(),
+    openSendToInbox: vi.fn(),
     goConnections: vi.fn(),
     openRun: vi.fn(),
     openExternal: vi.fn(),
@@ -136,6 +137,16 @@ test("un proyecto que guardó el nombre de su proyecto de Linear en vez del id l
 test("un proyecto con el id de su proyecto de Linear no pide elegirlo", async () => {
   await setup()
   expect(screen.queryByRole("button", { name: "Elegir el proyecto de Linear" })).toBeNull()
+})
+
+test("un inbox vacío no pide elegir un proyecto de Linear: dice cómo mandarle una issue y abre el diálogo", async () => {
+  const { actions } = await setup({ project: { kind: "inbox", trackerRef: "inbox:fintoc", trackerAccount: "fintoc" } })
+
+  expect(screen.queryByRole("button", { name: "Elegir el proyecto de Linear" })).toBeNull()
+  expect(screen.getByText("inbox · fintoc")).toBeTruthy()
+  expect(screen.getByText(/El inbox está vacío\. Manda una issue de Linear con ⇧⌘N/)).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Mandar issue" }))
+  expect(actions.openSendToInbox).toHaveBeenCalledOnce()
 })
 
 // Un rebase en mantenimiento mientras dev está lleno, una corrida estacionada que le prestó su PR y un breaker abierto.

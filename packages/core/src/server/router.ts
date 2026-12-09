@@ -38,6 +38,7 @@ import { type RecipeTester } from "../recipe/recipe-test";
 import { readSchemaVersion } from "../store/migrate";
 import type { Store } from "../store/store";
 import type { Issues } from "../tracker/issues";
+import type { IssueInbox } from "../projects/inbox";
 import { TrackerProjectsError, type TrackerProjects } from "../tracker/tracker-projects";
 import { defaultLogDir } from "../workspaces/exec";
 import { type Repos } from "../repos/repos";
@@ -60,6 +61,8 @@ export interface RouterDeps {
   chats?: PrChats;
   connections: Connections;
   issues: Issues;
+  /** `issues.toInbox`; sin él, responde que este core no tiene inbox. */
+  issueInbox?: IssueInbox;
   projects: Projects;
   packs: Packs;
   repos: Repos;
@@ -251,6 +254,10 @@ export function createRouter(deps: RouterDeps) {
           });
         }
         return deps.issues.createLocal(input, context.origin);
+      }),
+      toInbox: os.issues.toInbox.handler(({ input, context }) => {
+        if (!deps.issueInbox) throw new ORPCError("NOT_IMPLEMENTED", { message: "Este core no tiene inbox de issues." });
+        return deps.issueInbox.add(input, context.origin);
       }),
     },
     trackers: {

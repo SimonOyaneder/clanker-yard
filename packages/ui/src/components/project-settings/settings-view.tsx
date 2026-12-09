@@ -58,7 +58,7 @@ interface Loaded {
 
 const navOf = (project: ClankerProject): SettingsNavItem[] => [
   { id: "repos", label: "Repos" },
-  ...(project.tracker === "local" ? [] : [{ id: "tracker", label: "Proyecto del tracker" }]),
+  ...(project.tracker === "local" || project.kind === "inbox" ? [] : [{ id: "tracker", label: "Proyecto del tracker" }]),
   { id: "queue", label: "Filtros de la cola" },
   { id: "status", label: "Mapeo de estados" },
   { id: "flow", label: "Flujo y parámetros" },
@@ -154,7 +154,7 @@ function SettingsForm({ project, focus, onFocused, onControls, flows, profiles, 
         <SettingsNav items={navOf(project)} />
         <div className="@container flex max-w-[900px] min-w-0 flex-1 flex-col gap-4">
           <ReposSection {...shared} project={project} registered={repos} />
-          {project.tracker === "local" ? null : <TrackerSection {...shared} project={project} />}
+          {project.tracker === "local" || project.kind === "inbox" ? null : <TrackerSection {...shared} project={project} />}
           <QueueSection {...shared} />
           <StatusMappingSection {...shared} project={project} observed={observed} />
           <FlowSection {...shared} flows={flows} profiles={profiles} groups={groups} />

@@ -25,7 +25,7 @@ import { Learning, LearningFilter, LearningPatch, LearningVerdict, NewLearning }
 import { LegacyImportInput, LegacyImportResult } from "./import";
 import { DayMetrics, DayMetricsFilter, IssueMetrics, MetricsFilter, ModelMetrics, ProjectSummary, ProjectSummaryFilter, RoleMetrics, StepMetrics } from "./metrics";
 import { PackInfo } from "./pack";
-import { ClankerProject, NewProject, ProjectConfig, ProjectDefaults, ProjectDefaultsPatch, ProjectImportResult, ProjectUpdate } from "./projects";
+import { ClankerProject, InboxedIssue, NewProject, ProjectConfig, ProjectDefaults, ProjectDefaultsPatch, ProjectImportResult, ProjectUpdate, ToInbox } from "./projects";
 import { CachedPr, LocalCommitDiff, LocalPrDetail, LocalPrFile, LocalPrId, LocalPrMetadata, LocalPrPatch, LocalPrUpdate, PrCommitDiff, PrDetail, PrFilter, PrRef, PrState, RepublishInput, RepublishProgress, ReviewInboxRow } from "./prs";
 import { QueueEntry } from "./queue";
 import type { ContractMeta } from "./mcp";
@@ -342,6 +342,25 @@ const issues = {
     })
     .input(NewLocalIssue.extend({ projectId: ProjectId }))
     .output(CachedIssue),
+  /**
+   * Manda una issue de Linear al inbox de su workspace (un proyecto `kind: "inbox"` que el core crea la primera vez):
+   * el Scheduler la lanza con el flujo del inbox cuando haya cupo, sin importar su estado ni su proyecto en Linear.
+   * Si ya era de otro proyecto de Yard, pasa al inbox y ese proyecto deja de verla. Mandarla de nuevo no la relanza;
+   * para eso, `run_issue`. `BAD_REQUEST` si no se encuentra en los workspaces conectados, si está cerrada, si es de
+   * otra persona, si tiene una corrida viva en otro proyecto o si el repo no está registrado.
+   */
+  toInbox: base
+    .meta({
+      mcp: {
+        action: "send_to_inbox",
+        description:
+          "Manda una issue de Linear (key `ENG-123` o URL) al inbox de Yard para que se trabaje sin crear un proyecto: corre sola con el flujo del inbox cuando haya cupo, en `repo` si se pasa. Reclama la issue en Linear al lanzarla.",
+        // Lee Linear y deja la issue lista para que el Scheduler la reclame (asignada y en progreso).
+        annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: true },
+      },
+    })
+    .input(ToInbox)
+    .output(InboxedIssue),
 };
 
 const trackers = {

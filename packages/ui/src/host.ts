@@ -3,6 +3,7 @@ import { createContext, useContext } from "react"
 // Acciones que el menú nativo le manda a la UI.
 export type MenuAction =
   | "new-project"
+  | "send-to-inbox"
   | "command"
   | "refresh"
   | "toggle-sidebar"

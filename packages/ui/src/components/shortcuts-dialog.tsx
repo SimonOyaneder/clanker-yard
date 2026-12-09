@@ -9,6 +9,7 @@ const SECTIONS: { title: string; items: [string, string][] }[] = [
     items: [
       ["Paleta de comandos", "⌘K"],
       ["Nuevo proyecto", "⌘N"],
+      ["Mandar issue de Linear al inbox", "⇧⌘N"],
       ["Actualizar datos", "⌘R"],
       ["Mostrar u ocultar barra lateral", "⌘B"],
       ["Atajos de teclado", "⌘/"],

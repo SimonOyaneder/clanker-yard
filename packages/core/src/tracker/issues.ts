@@ -12,7 +12,7 @@ import type {
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { isDeepStrictEqual } from "node:util";
 import { newId } from "../store/conventions";
-import { issues, syncCursors } from "../store/schema";
+import { issues, projects, syncCursors } from "../store/schema";
 import type { Store } from "../store/store";
 import { createLocalTracker, type LocalTracker } from "./local";
 import { matchesIssueFilter, type Tracker } from "./tracker";
@@ -21,6 +21,11 @@ import { matchesIssueFilter, type Tracker } from "./tracker";
 export interface ProjectBinding {
   projectId: ProjectId;
   project: ProjectRef;
+  /**
+   * El proyecto es un inbox (`kind: "inbox"`): su cola no es `project` sino las issues que ya tiene en el caché, así
+   * que el sync solo relee esas y nunca lista un proyecto del tracker.
+   */
+  inbox?: boolean;
 }
 
 type IssueRow = typeof issues.$inferSelect;
@@ -44,6 +49,11 @@ export interface Issues {
    * desde su cursor sin moverlo. `true` también si nunca se sincronizó.
    */
   hasChanges(tracker: Tracker, binding: ProjectBinding): Promise<boolean>;
+  /**
+   * Deja en el caché, como issue del proyecto `projectId`, una issue que ya se leyó del tracker; si era de otro
+   * proyecto, pasa a este. Emite `issue.synced` si algo cambió.
+   */
+  adopt(issue: Issue, projectId: ProjectId, origin: Origin): CachedIssue;
   /** Crea una issue en el tracker local y la deja en el caché. El proyecto local se llama como `projectId`. */
   createLocal(
     input: NewLocalIssue & { projectId: ProjectId },
@@ -100,18 +110,32 @@ export function createIssues({ store, local = createLocalTracker({ store }) }: {
       return row && toCachedIssue(row);
     },
 
-    async hasChanges(tracker, { project }) {
+    async hasChanges(tracker, { projectId, project, inbox }) {
       const saved = savedCursor(cursorKeyOf(tracker, project));
-      return saved == null || (await tracker.changesSince(saved)).changed.length > 0;
+      if (saved == null) return true;
+      const { changed } = await tracker.changesSince(saved);
+      return inbox ? changed.some((ref) => cachedIn(ref, projectId)) : changed.length > 0;
     },
 
-    async sync(tracker, { projectId, project }, origin = "core") {
+    async sync(tracker, { projectId, project, inbox }, origin = "core") {
       const cursorKey = cursorKeyOf(tracker, project);
       const saved = savedCursor(cursorKey);
 
       let fetched: Issue[] = [];
       let cursor: string;
-      if (saved == null) {
+      if (inbox) {
+        // La cola de un inbox son las issues que alguien le mandó: se releen esas, vengan del proyecto que vengan.
+        let refs: IssueRef[];
+        if (saved == null) {
+          cursor = await tracker.currentCursor();
+          refs = db.select().from(issues).where(eq(issues.projectId, projectId)).all().map((row) => toCachedIssue(row).ref);
+        } else {
+          const changes = await tracker.changesSince(saved);
+          cursor = changes.cursor;
+          refs = changes.changed.filter((ref) => cachedIn(ref, projectId));
+        }
+        for (const ref of refs) fetched.push(await tracker.getIssue(ref));
+      } else if (saved == null) {
         // El cursor se pide antes de listar: lo que cambie mientras se lista entra en el próximo sync.
         cursor = await tracker.currentCursor();
         fetched = await tracker.listIssues(project, {});
@@ -134,6 +158,8 @@ export function createIssues({ store, local = createLocalTracker({ store }) }: {
         for (const issue of fetched) {
           const values = toRow(issue, projectId);
           const existing = findCached(tx.db, values);
+          // Una issue que alguien mandó al inbox es del inbox aunque siga en el proyecto del tracker de este proyecto.
+          if (existing !== undefined && existing.projectId !== projectId && isInbox(tx.db, existing.projectId)) continue;
           const changed =
             existing === undefined
               ? ["created"]
@@ -168,6 +194,21 @@ export function createIssues({ store, local = createLocalTracker({ store }) }: {
       });
     },
 
+    adopt(issue, projectId, origin) {
+      return store.tx((tx) => {
+        const values = toRow(issue, projectId);
+        const existing = findCached(tx.db, values);
+        const changed = existing === undefined ? ["created"] : changedFields(existing, values);
+        const id = existing?.id ?? newId("iss");
+        if (existing === undefined) tx.db.insert(issues).values({ ...values, id }).run();
+        else if (changed.length > 0) tx.db.update(issues).set(values).where(eq(issues.id, id)).run();
+        if (changed.length > 0) {
+          tx.emit({ type: "issue.synced", origin, projectId, subject: { type: "issue", id }, payload: { issueId: id, changed } });
+        }
+        return toCachedIssue(tx.db.select().from(issues).where(eq(issues.id, id)).get()!);
+      });
+    },
+
     async createLocal({ projectId, ...fields }, origin) {
       const { ref } = await local.createIssue(projectId, fields);
       await self.sync(
@@ -190,6 +231,11 @@ export function createIssues({ store, local = createLocalTracker({ store }) }: {
     },
   };
   return self;
+}
+
+/** Si el proyecto de Clanker es un inbox. */
+function isInbox(db: Store["db"], projectId: ProjectId): boolean {
+  return db.select({ kind: projects.kind }).from(projects).where(eq(projects.id, projectId)).get()?.kind === "inbox";
 }
 
 /**

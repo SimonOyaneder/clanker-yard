@@ -76,6 +76,7 @@ export function createCoreAppData(client: CoreClient): AppData {
   return {
     projects: () => client.projects.list(),
     createProject: (input) => client.projects.create(input),
+    sendToInbox: (input) => client.issues.toInbox(input),
     updateProject: (input) => client.projects.update(input),
     skipIssue: async (input) => void (await client.projects.skipIssue(input)),
     boostIssue: async (input) => void (await client.projects.boostIssue(input)),

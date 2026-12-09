@@ -58,6 +58,7 @@ import { createProjects } from "./projects/projects";
 import { createRepoConfigExporter } from "./repo-config/export";
 import { createRepoConfigSyncer, startRepoConfigSync } from "./repo-config/sync";
 import { createRunStarter } from "./projects/start-run";
+import { createIssueInbox } from "./projects/inbox";
 import { createLaneSettings } from "./scheduler/lanes";
 import { createProjectQueue } from "./scheduler/project-queue";
 import { createScheduler } from "./scheduler/scheduler";
@@ -435,6 +436,7 @@ export async function startCore(opts: StartCoreOptions): Promise<Core> {
     store,
     connections: opts.connections,
     issues,
+    issueInbox: createIssueInbox({ store, projects, issues, repos, connections: opts.connections, trackers }),
     projects,
     packs,
     repos,

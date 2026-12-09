@@ -3,10 +3,17 @@ import { DefChange, DefIssue } from "./defs";
 import { ProjectId, RepoId } from "./domain";
 import { Conventions } from "./pack";
 import { RepoRemote } from "./repos";
-import { IssueFilter, StatusCategory, TrackerId } from "./tracker";
+import { CachedIssue, IssueFilter, StatusCategory, TrackerId } from "./tracker";
 
 export const ProjectStatus = z.enum(["active", "paused", "archived"]);
 export type ProjectStatus = z.infer<typeof ProjectStatus>;
+
+/**
+ * `tracker`: la cola sale de un proyecto del tracker (`trackerRef`). `inbox`: la cola son las issues de Linear que
+ * alguien mandó con `issues.toInbox`, de cualquier proyecto; hay uno por cuenta (workspace) y lo crea el core.
+ */
+export const ProjectKind = z.enum(["tracker", "inbox"]);
+export type ProjectKind = z.infer<typeof ProjectKind>;
 
 /**
  * Un repo del proyecto. `runs.start` elige el repo de una issue por sus labels: el primero de la lista
@@ -56,6 +63,7 @@ export const ClankerProject = z.object({
   /** Único, para nombrarlo en la CLI y en el MCP. */
   slug: z.string().min(1),
   name: z.string().min(1),
+  kind: ProjectKind,
   tracker: TrackerId,
   /** Con `local` es el id del propio proyecto: así lo llama `issues.createLocal`. */
   trackerRef: z.string().min(1),
@@ -183,6 +191,25 @@ export type ProjectPatch = z.infer<typeof ProjectPatch>;
 
 /** La entrada de `projects.update`: el `id` y los campos de `ProjectPatch`. */
 export const ProjectUpdate = z.strictObject({ ...patchShape, id: ProjectId }, { error: unknownFieldMessage });
+
+/** Lo que recibe `issues.toInbox`. */
+export const ToInbox = z.object({
+  /** La key (`ENG-123`) o la URL de la issue en Linear. Con la key sola se busca en cada workspace conectado. */
+  issue: z.string().trim().min(1),
+  /** El repo en que corre. Sin él, el de sus labels, el único del inbox o el que se elija en la bandeja. */
+  repo: RepoId.optional(),
+});
+export type ToInbox = z.infer<typeof ToInbox>;
+
+/** Lo que devuelve `issues.toInbox`. */
+export const InboxedIssue = z.object({
+  /** El proyecto inbox del workspace de la issue. */
+  project: ClankerProject,
+  issue: CachedIssue,
+  /** El proyecto del que la sacó, si ya era de otro. */
+  movedFrom: ProjectId.nullable(),
+});
+export type InboxedIssue = z.infer<typeof InboxedIssue>;
 
 /**
  * Lo que un proyecto nuevo toma cuando quien lo crea no dice otra cosa (Ajustes de la app). Cambiarlo no toca los

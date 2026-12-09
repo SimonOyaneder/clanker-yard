@@ -28,6 +28,7 @@ import type {
   PrChat,
   PrState,
   ProjectId,
+  ProjectKind,
   ProjectStatus,
   RepoId,
   RunId,
@@ -360,6 +361,8 @@ export const projects = sqliteTable(
     name: text().notNull(),
     tracker: text().$type<TrackerId>().notNull(),
     trackerRef: text("tracker_ref").notNull(),
+    /** `inbox`: la cola son las issues que alguien mandó (`issues.toInbox`), no un proyecto del tracker. */
+    kind: text().$type<ProjectKind>().notNull().default("tracker"),
     /** La cuenta del tracker de la que sale la cola (en Linear, el `urlKey` del workspace). `null` en `local` y en los proyectos que aún no la fijaron. */
     trackerAccount: text("tracker_account"),
     defaultFlowId: text("default_flow_id"),
@@ -540,6 +543,23 @@ export const issueSkips = sqliteTable(
     createdAt: integer("created_at").notNull(),
   },
   (t) => [foreignKey({ columns: [t.issueId], foreignColumns: [issues.id] })],
+);
+
+/**
+ * Las issues que alguien mandó al inbox de su cuenta del tracker (`issues.toInbox`). `repo_id` es el repo en que
+ * pidió correrla; sin él, el repo sale de los labels o de la pregunta de la bandeja, como en cualquier proyecto.
+ */
+export const inboxItems = sqliteTable(
+  "inbox_items",
+  {
+    issueId: text("issue_id").$type<IssueId>().primaryKey(),
+    repoId: text("repo_id").$type<RepoId>(),
+    createdAt: integer("created_at").notNull(),
+  },
+  (t) => [
+    foreignKey({ columns: [t.issueId], foreignColumns: [issues.id] }),
+    foreignKey({ columns: [t.repoId], foreignColumns: [repos.id] }),
+  ],
 );
 
 /** Las issues que el usuario subió en la cola (`projects.boostIssue`): salen primero, la última subida arriba de todas. */
