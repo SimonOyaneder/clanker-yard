@@ -1,10 +1,10 @@
 import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { createClient } from "@clanker/api";
-import { connectToCore, ensureCore, isPidAlive, readCoreJson } from "@clanker/api/node";
+import { connectToCore, coreDisabledPath, ensureCore, isPidAlive, readCoreJson } from "@clanker/api/node";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { buildCore } from "../../scripts/build";
 
@@ -371,6 +371,32 @@ describe("core", () => {
     expect(code).toBe(2);
     expect(stderr).toContain("--data-dir");
   });
+
+  test("con local-core.disabled sale con error accionable sin abrir la base ni escribir core.json", async () => {
+    const home = tempHome();
+    writeFileSync(coreDisabledPath(home), "");
+    const child = spawn(process.execPath, [entry], { env: { ...process.env, CLANKER_HOME: home } });
+    let stderr = "";
+    child.stderr.on("data", (chunk) => (stderr += chunk));
+    const code = await new Promise((resolve) => child.once("exit", resolve));
+
+    expect(code).toBe(3);
+    expect(stderr).toContain(coreDisabledPath(home));
+    expect(readCoreJson(home)).toBeUndefined();
+    expect(existsSync(join(home, "clanker.db"))).toBe(false);
+  });
+});
+
+test("ensureCore con local-core.disabled falla sin lanzar un core, y al borrarlo vuelve a lanzar", async () => {
+  const home = tempHome();
+  writeFileSync(coreDisabledPath(home), "");
+
+  await expect(ensure(home)).rejects.toThrow(`existe ${coreDisabledPath(home)}`);
+  expect(coresOn(home)).toEqual([]);
+
+  rmSync(coreDisabledPath(home));
+  const core = await ensure(home);
+  expect(coresOn(home)).toEqual([core.info.pid]);
 });
 
 test("CLANKER_HOME alcanza para arrancarlo a mano", async () => {

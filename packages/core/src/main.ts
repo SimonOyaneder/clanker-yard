@@ -3,7 +3,7 @@
 import { fileURLToPath } from "node:url";
 import { text } from "node:stream/consumers";
 import { parseArgs } from "node:util";
-import { logDirFor } from "@clanker/api/node";
+import { coreDisabledError, logDirFor } from "@clanker/api/node";
 import { runCore } from "./daemon/core";
 
 const { values } = parseArgs({
@@ -24,6 +24,12 @@ const dataDir = values["data-dir"] ?? home;
 if (!dataDir) {
   console.error("Falta --data-dir (o CLANKER_HOME): el core no adivina dónde guardar sus datos.");
   process.exit(2);
+}
+
+const disabled = coreDisabledError(dataDir);
+if (disabled) {
+  console.error(disabled);
+  process.exit(3);
 }
 
 // El hash de la llave de la app llega por stdin (`ensureCore`), nunca por argv ni env, que otro proceso puede leer.
