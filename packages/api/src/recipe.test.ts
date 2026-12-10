@@ -82,6 +82,7 @@ const vars: TemplateVars = {
   slot: 2,
   worktree: "/data/worktrees/api/cla-1",
   branch: "cla-1-fix",
+  base: "0123abc",
   files: ["app/a.rb", "spec/a_spec.rb"],
   envKeys: ["DATABASE_URL", "REDIS_URL"],
 };
@@ -93,6 +94,7 @@ describe("renderTemplate", () => {
     ["{{ slot }}", "2"],
     ["cd {{worktree}} && git switch {{branch}}", "cd /data/worktrees/api/cla-1 && git switch cla-1-fix"],
     ["rspec {{files}}", "rspec app/a.rb spec/a_spec.rb"],
+    ["git diff -U0 {{base}} -- {{files}}", "git diff -U0 0123abc -- app/a.rb spec/a_spec.rb"],
     ["doppler run --preserve-env={{envKeys}} --", "doppler run --preserve-env=DATABASE_URL,REDIS_URL --"],
     ["{{slot}}-{{slot}}", "2-2"],
   ])("%s", (template, expected) => {
@@ -112,6 +114,10 @@ describe("renderTemplate", () => {
       /\{\{slot\+1\}\}.*no tiene slot/,
     );
     expect(renderTemplate("sin variables", { ...vars, slot: undefined }, { shell: true })).toBe("sin variables");
+  });
+
+  test("sin base, {{base}} falla con un mensaje accionable", () => {
+    expect(() => renderTemplate("git diff {{base}}", { ...vars, base: undefined }, { shell: true })).toThrow(/\{\{base\}\}.*worktree de una issue/);
   });
 
   test("una variable desconocida lanza en vez de dejarse literal", () => {

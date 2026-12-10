@@ -221,7 +221,7 @@ El core corre como proceso propio (`packages/core/src/main.ts`, bundle en `packa
 
 ## Receta del repo y checks
 
-`Recipe` (`packages/api/src/recipe.ts`) es el esquema de `.clanker/recipe.json` (`docs/design.html#d-ops`). Las variables son solo `{{slot}}`, `{{slot+N}}`, `{{worktree}}`, `{{branch}}`, `{{files}}` y `{{envKeys}}`: una desconocida o una expresión se rechaza al leer la receta. La acción `recipe.check` (`packages/core/src/recipe/recipe.ts`, args, outcomes y output en su TSDoc) corre los `checks` en orden y se corta en el primer rojo.
+`Recipe` (`packages/api/src/recipe.ts`) es el esquema de `.clanker/recipe.json` (`docs/design.html#d-ops`). Las variables son solo `{{slot}}`, `{{slot+N}}`, `{{worktree}}`, `{{branch}}`, `{{base}}` (la base vigente del worktree, la misma de `{{files}}`), `{{files}}` y `{{envKeys}}`: una desconocida o una expresión se rechaza al leer la receta. La acción `recipe.check` (`packages/core/src/recipe/recipe.ts`, args, outcomes y output en su TSDoc) corre los `checks` en orden y se corta en el primer rojo.
 
 - Una receta inválida y un `{{slot}}` sin slot son `PermanentActionError`: no se reintentan. Un `requires` que falla es un `EnvironmentError` (abre el breaker del repo), no un check rojo.
 - `workspaces.exec` corre `sh -c` en el worktree con un entorno mínimo (`PATH`, `HOME`, `USER`, `LANG`, `TMPDIR`, `SHELL`; nunca `GH_TOKEN` ni `LINEAR_*`); la salida completa va a `<logDir>/runs/<runId>/<stepId>.log`. Un exit distinto de 0 es un resultado, no una excepción.

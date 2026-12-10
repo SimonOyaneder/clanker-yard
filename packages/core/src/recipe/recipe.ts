@@ -59,7 +59,7 @@ export interface Recipes {
 const CheckArgs = z.object({
   /** El output de `workspace.acquire` (`$ws`). */
   ws: WorkspaceOutput,
-  /** `changed`: `{{files}}` son los archivos que cambió la issue; `all`: `{{files}}` queda vacío. */
+  /** `changed`: `{{files}}` son los archivos que cambió la issue contra `{{base}}`; `all`: `{{files}}` queda vacío. */
   scope: z.enum(["changed", "all"]),
   /**
    * El slot de entorno, para `{{slot}}`, cuando quien llama ya lo tiene y lo prepara. Sin él, si la receta
@@ -158,7 +158,14 @@ export function createRecipes({ store, defs, workspaces, artifacts, slots, fake 
 
   /** El entorno, el prefijo y el sustituidor de variables de la receta para un comando con este `slot` y estos `files`. */
   function rendering(ws: WorkspaceRef, recipe: Pick<Recipe, "env" | "wrap">, { slot, files }: { slot?: number; files: string[] }) {
-    const vars: TemplateVars = { slot, worktree: ws.path, branch: ws.branch, files, envKeys: Object.keys(recipe.env) };
+    const vars: TemplateVars = {
+      slot,
+      worktree: ws.path,
+      branch: ws.branch,
+      base: workspaces.baseSha(ws),
+      files,
+      envKeys: Object.keys(recipe.env),
+    };
     // Un `{{slot}}` sin slot no se arregla reintentando.
     const render = (template: string, shell: boolean) => {
       try {
