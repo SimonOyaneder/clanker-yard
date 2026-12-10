@@ -369,6 +369,18 @@ describe("recipe.check", () => {
     expect(artifactText(checks[0]!.artifact)).toBe("lint app/a.rb app/committed.rb app/new.rb");
   });
 
+  test("{{base}} es la base del worktree contra la que se calcula {{files}}", async () => {
+    await worktree({}, { version: 1, commands: { lint: "git diff --name-only {{base}}" }, checks: ["lint"] });
+    write("app/committed.rb", "1\n");
+    await workspaces.git(lease!, "add", "--all");
+    await workspaces.git(lease!, "commit", "-m", "wip");
+
+    const result = await check();
+
+    const { checks } = result.output as { checks: { artifact: string }[] };
+    expect(artifactText(checks[0]!.artifact)).toBe("app/committed.rb");
+  });
+
   test("scope all: {{files}} queda vacío y el check corre igual", async () => {
     await worktree({}, { version: 1, commands: { lint: "echo lint:{{files}}:" }, checks: ["lint"] });
 

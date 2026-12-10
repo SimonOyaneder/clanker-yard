@@ -3,12 +3,12 @@ import * as z from "zod";
 // La receta del repo, `.clanker/recipe.json`: `docs/design.html#d-ops`, "Receta del repo". Es el
 // body de las defs de kind `recipe`.
 
-/** `{{slot}}`, `{{slot+N}}`, `{{worktree}}`, `{{branch}}`, `{{files}}` y `{{envKeys}}`. Nada más: sin expresiones. */
+/** `{{slot}}`, `{{slot+N}}`, `{{worktree}}`, `{{branch}}`, `{{base}}`, `{{files}}` y `{{envKeys}}`. Nada más: sin expresiones. */
 const VARIABLE = /\{\{\s*([^{}]*?)\s*\}\}/g;
-const KNOWN_VARIABLE = /^(?:slot(?:\+(\d+))?|worktree|branch|files|envKeys)$/;
+const KNOWN_VARIABLE = /^(?:slot(?:\+(\d+))?|worktree|branch|base|files|envKeys)$/;
 
 const unknownVariable = (name: string) =>
-  `la variable {{${name}}} no existe: solo {{slot}}, {{slot+N}}, {{worktree}}, {{branch}}, {{files}} y {{envKeys}}, sin expresiones.`;
+  `la variable {{${name}}} no existe: solo {{slot}}, {{slot+N}}, {{worktree}}, {{branch}}, {{base}}, {{files}} y {{envKeys}}, sin expresiones.`;
 
 /** Un string de la receta que admite variables; una desconocida se rechaza al leer la receta, no al correrla. */
 const Template = z.string().superRefine((template, ctx) => {
@@ -66,6 +66,11 @@ export interface TemplateVars {
   slot?: number;
   worktree: string;
   branch: string;
+  /**
+   * El sha contra el que se calcula `files`: la base vigente del worktree. Sirve para que un check mire solo
+   * las líneas que cambió la issue (`git diff -U0 {{base}}`). Sin ella, `{{base}}` falla.
+   */
+  base?: string;
   files: readonly string[];
   envKeys: readonly string[];
 }
@@ -95,6 +100,9 @@ export function renderTemplate(template: string, vars: TemplateVars, opts: { she
         return text(vars.worktree);
       case "branch":
         return text(vars.branch);
+      case "base":
+        if (vars.base === undefined) throw new Error("La receta usa {{base}} pero este comando no corre sobre el worktree de una issue.");
+        return text(vars.base);
       case "files":
         return vars.files.map(text).join(" ");
       default:
