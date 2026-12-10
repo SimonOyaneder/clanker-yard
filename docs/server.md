@@ -68,7 +68,8 @@ un reenvío en la app, conéctalo con un túnel abierto durante el login: `ssh -
 
 ## MCP del servidor
 
-La entrada `clanker` de `.mcp.json` (`clanker mcp`) habla con el core local, y lo lanza si no corre. Para usar el MCP del
+`clanker mcp` habla con el core local, y lo lanza si no corre: con un servidor, crea `local-core.disabled` en la carpeta de
+datos local para que eso no pase (ver AGENTS.md, "Proceso del core"). Para usar el MCP del
 servidor, empareja una llave de alcance `mcp`, que solo sirve para `/mcp` (siempre con origin `mcp`, como un agente) y
 nunca para `/rpc`:
 
