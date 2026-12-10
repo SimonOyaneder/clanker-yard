@@ -2,7 +2,7 @@
 // Solo Node; la UI no lo importa.
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -77,6 +77,19 @@ export const CoreJson = z.object({
 export type CoreJson = z.infer<typeof CoreJson>;
 
 export const coreJsonPath = (dataDir: string) => path.join(dataDir, "core.json");
+
+/**
+ * Con este archivo en `dataDir` ningún core arranca sobre esa carpeta: ni la app, ni la CLI, ni un `clanker mcp`
+ * que quedó vivo. Es para quien usa solo un core de servidor y no quiere que uno local corra agentes a escondidas;
+ * se vuelve a usar el local borrándolo.
+ */
+export const coreDisabledPath = (dataDir: string) => path.join(dataDir, "local-core.disabled");
+
+/** El error que explica por qué no hay core local, o `undefined` si no está deshabilitado. */
+export function coreDisabledError(dataDir: string): string | undefined {
+  const file = coreDisabledPath(dataDir);
+  return existsSync(file) ? `El core local está deshabilitado: existe ${file}. Bórralo para volver a usarlo.` : undefined;
+}
 
 /** `core.json` es de un solo usuario: tiene el token de la API. La escritura es atómica. */
 export function writeCoreJson(dataDir: string, info: CoreJson): void {
@@ -243,6 +256,8 @@ export async function ensureCore(opts: EnsureCoreOptions): Promise<CoreConnectio
  */
 async function launchCore(opts: EnsureCoreOptions, previousBootId?: string): Promise<{ core: CoreConnection; foreign: boolean }> {
   const { dataDir, origin } = opts;
+  const disabled = coreDisabledError(dataDir);
+  if (disabled) throw new Error(disabled);
   mkdirSync(dataDir, { recursive: true });
   const args = [opts.entry, "--data-dir", dataDir];
   if (opts.logDir) args.push("--log-dir", opts.logDir);

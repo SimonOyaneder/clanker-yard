@@ -7,10 +7,6 @@
     "chrome-devtools": {
       "command": "npx",
       "args": ["chrome-devtools-mcp@latest"]
-    },
-    "clanker": {
-      "command": "sh",
-      "args": ["-c", "if command -v clanker >/dev/null; then exec clanker mcp; else exec npx --no-install tsx apps/cli/src/main.ts mcp; fi"]
     }
   }
 }
