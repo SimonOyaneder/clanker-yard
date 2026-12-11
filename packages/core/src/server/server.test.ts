@@ -1,10 +1,10 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { request } from "node:http";
+import { request, type IncomingHttpHeaders } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
-import { API_MAJOR, type Event, FlowDef, Role, contract, createClient } from "@clanker/api";
+import { API_MAJOR, type Event, FlowDef, Role, PairTicket, contract, createClient, newDeviceKey } from "@clanker/api";
 import { hashUiKey } from "@clanker/api/node";
 import { createORPCClient } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
@@ -23,7 +23,7 @@ import { createIssues } from "../tracker/issues";
 import { startFakeGitHubOAuth } from "../testing/github/fake-github-oauth";
 import { startFakeLinear } from "../testing/linear/fake-linear";
 import { createFakeCodex } from "../testing/codex/fake-codex";
-import { startServer, type CoreServer } from "./server";
+import { startServer, type CoreServer, type StartServerOptions } from "./server";
 import { apiDeps, withPrs } from "../testing/router-deps";
 
 let store: Store;
@@ -52,7 +52,10 @@ afterEach(async () => {
 /** La llave de la app: la tiene el cliente de la ventana, no un proceso que solo lee `core.json`. */
 const UI_KEY = "llave-de-la-app";
 
-async function start(allowedOrigins?: string[], deps = apiDeps(store, dataDir)): Promise<CoreServer> {
+async function start(
+  allowedOrigins?: string[],
+  deps: ReturnType<typeof apiDeps> & Pick<StartServerOptions, "publicUrl" | "webDir"> = apiDeps(store, dataDir),
+): Promise<CoreServer> {
   server = await startServer(withPrs({
     store,
     connections,
@@ -77,19 +80,27 @@ function emit(count: number): void {
 function rawHealth(
   core: CoreServer,
   headers: Record<string, string | undefined>,
-): Promise<{ status: number; body: string }> {
+): Promise<{ status: number; body: string; headers: IncomingHttpHeaders }> {
+  return rawRequest(core, "/rpc/system/health", { method: "POST", headers });
+}
+
+function rawRequest(
+  core: CoreServer,
+  path: string,
+  { method = "GET", headers = {}, body }: { method?: string; headers?: Record<string, string | undefined>; body?: string } = {},
+): Promise<{ status: number; body: string; headers: IncomingHttpHeaders }> {
   return new Promise((resolve, reject) => {
     const req = request(
-      core.url.replace("/rpc", "/rpc/system/health"),
-      { method: "POST", headers: definedOnly(headers) },
+      new URL(path, core.url),
+      { method, headers: definedOnly(headers) },
       (res) => {
-        let body = "";
-        res.on("data", (chunk) => (body += chunk));
-        res.on("end", () => resolve({ status: res.statusCode ?? 0, body }));
+        let responseBody = "";
+        res.on("data", (chunk) => (responseBody += chunk));
+        res.on("end", () => resolve({ status: res.statusCode ?? 0, body: responseBody, headers: res.headers }));
       },
     );
     req.on("error", reject);
-    req.end();
+    req.end(body);
   });
 }
 
@@ -100,6 +111,56 @@ function definedOnly(headers: Record<string, string | undefined>): Record<string
     ),
   );
 }
+
+test("sirve la web de producción y el navegador emparejado tiene una sesión revocable solo para RPC", async () => {
+  const publicUrl = "https://yard.test";
+  const webDir = join(secretsDir, "web");
+  mkdirSync(join(webDir, "assets"), { recursive: true });
+  writeFileSync(join(webDir, "index.html"), '<script src="/assets/index-build.js"></script>');
+  writeFileSync(join(webDir, "assets/index-build.js"), "export {};");
+  const core = await start(undefined, { ...apiDeps(store, dataDir), publicUrl, webDir });
+  const browser = { host: "yard.test", origin: publicUrl };
+  const index = await rawRequest(core, "/", { headers: { host: browser.host } });
+  expect(index).toMatchObject({ status: 200, headers: { "cache-control": "no-store" } });
+  expect(index.body).toContain("/assets/index-build.js");
+  expect(await rawRequest(core, "/assets/index-build.js")).toMatchObject({
+    status: 200, body: "export {};", headers: { "content-type": "text/javascript; charset=utf-8" },
+  });
+  expect((await rawRequest(core, "/assets/missing.js")).status).toBe(404);
+
+  async function pair(scope: "app" | "mcp") {
+    const { key, keyHash } = await newDeviceKey();
+    const response = await rawRequest(core, "/pair", {
+      method: "POST", headers: browser, body: JSON.stringify({ name: "Navegador", keyHash, scope }),
+    });
+    expect(response.status).toBe(201);
+    return { key, code: PairTicket.parse(JSON.parse(response.body)).code };
+  }
+  const { key, code } = await pair("app");
+  const bearer = { ...browser, authorization: `Bearer ${key}` };
+  const exchange = (headers: typeof bearer) => rawRequest(core, "/web-session", { method: "POST", headers });
+  expect((await exchange(bearer)).status).toBe(401);
+  const native = createClient({ url: core.url, token: core.token, origin: "ui", uiKey: UI_KEY });
+  const device = await native.devices.approve({ code });
+  expect((await exchange({ ...bearer, origin: "https://other.test" })).status).toBe(403);
+  expect((await exchange({ ...browser, authorization: `Bearer ${core.token}` })).status).toBe(401);
+  const mcp = await pair("mcp");
+  await native.devices.approve({ code: mcp.code });
+  expect((await exchange({ ...browser, authorization: `Bearer ${mcp.key}` })).status).toBe(401);
+
+  const session = await exchange(bearer);
+  expect(session.status).toBe(204);
+  const [setCookie] = session.headers["set-cookie"] ?? [];
+  expect(setCookie).toContain("; Secure; HttpOnly; SameSite=Strict");
+  const cookie = setCookie!.split(";")[0]!;
+  const rpc = { ...browser, cookie, "x-clanker-origin": "ui" };
+  expect((await rawHealth(core, rpc)).status).toBe(200);
+  expect((await rawHealth(core, { ...rpc, origin: undefined })).status).toBe(401);
+  expect((await rawHealth(core, { ...rpc, origin: "https://other.test" })).status).toBe(403);
+  expect((await rawRequest(core, "/mcp", { method: "POST", headers: rpc })).status).toBe(401);
+  await native.devices.revoke({ id: device.id });
+  expect((await rawHealth(core, rpc)).status).toBe(401);
+});
 
 describe("auth", () => {
   const valid = (core: CoreServer) => ({

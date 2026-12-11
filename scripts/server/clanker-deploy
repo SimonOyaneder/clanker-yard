@@ -29,15 +29,26 @@ sudo -u "$USER_NAME" -H env TAR="$tar_file" NEW="$new" bash -euo pipefail -c '
   npm ci --no-audit --no-fund
   npm run build -w @clanker/core
   npm run build -w @clanker/cli
+  if [ -f packages/ui/web/index.html ]; then
+    npm run build:web -w @clanker/ui
+  fi
 '
 rm -f "$tar_file"
 
-# Sano: el servicio corre y el core escribió su core.json, que solo existe con la API ya abierta. Se mira dos veces
-# con 5 s de distancia para no dar por sano un core que se cae apenas arranca.
+# Sano: el servicio escribió su core.json, y si trae web sirve su HTML y los assets que referencia.
+# Se mira dos veces con 5 s de distancia para no dar por sano un core que se cae apenas arranca.
 healthy() {
-  local pid
+  local pid port url index assets asset
   pid=$(systemctl show -p MainPID --value clanker-core)
-  [ "$pid" != 0 ] && [ "$(jq -r .pid "$DATA_DIR/core.json" 2>/dev/null)" = "$pid" ]
+  [ "$pid" != 0 ] && [ "$(jq -r .pid "$DATA_DIR/core.json" 2>/dev/null)" = "$pid" ] || return 1
+  [ -f "$app/packages/ui/web/index.html" ] || return 0
+  port=$(jq -er .port "$DATA_DIR/core.json") || return 1
+  url="http://127.0.0.1:$port"
+  index=$(curl -fsS --max-time 3 "$url/") || return 1
+  assets=$(grep -oE '(src|href)="/assets/[^"]+"' <<< "$index" | cut -d '"' -f 2) || return 1
+  while IFS= read -r asset; do
+    curl -fsSI --max-time 3 "$url$asset" >/dev/null || return 1
+  done <<< "$assets"
 }
 wait_healthy() {
   for _ in $(seq 60); do

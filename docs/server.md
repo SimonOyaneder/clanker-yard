@@ -44,6 +44,20 @@ esa branch.
   agregues colaboradores con escritura sin pensarlo. El servidor no guarda credenciales del repo ni le escribe.
 - Logs: `journalctl -u clanker-update`. La app de escritorio no se actualiza con esto.
 
+El deploy compila la web desde el mismo commit que el core. Si el build falla, no reinicia el servicio; si el core
+arranca pero no sirve el HTML o sus assets, revierte el core y la web juntos. Para incorporar esto a una instalación
+existente, antes de que el timer tome el primer commit con web, copia el `clanker-deploy` nuevo desde el checkout:
+
+```sh
+sudo install -o root -g root -m 755 scripts/server/clanker-deploy /usr/local/sbin/clanker-deploy
+```
+
+## Entrar desde el navegador
+
+Abre la misma URL HTTPS de Tailscale que usa la app (`https://<máquina>.<tailnet>.ts.net/`). Empareja el navegador
+y aprueba el código igual que en la app. La sesión se recuerda en ese perfil del navegador durante 30 días. Para
+quitarle acceso, revócalo en Ajustes > Dispositivos. Los datos y las corridas son los del mismo core.
+
 ## Conectar la app
 
 1. En la app: Conexión al core (⇧⌘O, también en Archivo y en la paleta). Pon la URL (`https://<máquina>.<tailnet>.ts.net`)
@@ -104,5 +118,5 @@ No protege todavía: los agentes corren con el mismo usuario que el core, así q
 otro usuario o en un contenedor sin la carpeta de datos) es lo siguiente. Mientras tanto, usa un PAT clásico con solo
 `repo` y sin autorizar el SSO de organizaciones que no quieras exponer.
 
-Pendiente: la web y la app móvil (servir la UI desde el core), el reenvío del login de Linear desde la app, recibir
+Pendiente: la app móvil, el reenvío del login de Linear desde la app, recibir
 webhooks y el aislamiento de los agentes.

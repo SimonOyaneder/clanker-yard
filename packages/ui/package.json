@@ -9,6 +9,7 @@
   },
   "scripts": {
     "dev": "vite",
+    "build:web": "vite build --mode web",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

@@ -38,7 +38,7 @@ export interface RunCoreOptions {
    */
   uiKeyHash?: string;
   /** Modo servidor (`docs/server.md`): puerto fijo, URL pública y carpeta de aprobaciones de `clanker-pair`. */
-  server?: { port: number; publicUrl: string; pairingDir?: string };
+  server?: { port: number; publicUrl: string; pairingDir?: string; webDir?: string };
 }
 
 /**
@@ -127,6 +127,7 @@ export async function runCore(opts: RunCoreOptions): Promise<"running" | "starte
       port: opts.server?.port,
       publicUrl: opts.server?.publicUrl,
       pairingDir: opts.server?.pairingDir,
+      webDir: opts.server?.webDir,
       onShutdown: ({ drain }) => setImmediate(() => shutdown("system.shutdown", { drain })),
       watch: true,
     });

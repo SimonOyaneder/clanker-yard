@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { text } from "node:stream/consumers";
 import { parseArgs } from "node:util";
 import { coreDisabledError, logDirFor } from "@clanker/api/node";
-import { runCore } from "./daemon/core";
+import { runCore, type RunCoreOptions } from "./daemon/core";
 
 const { values } = parseArgs({
   options: {
@@ -39,7 +39,7 @@ if (uiKeyHash !== undefined && !/^[0-9a-f]{64}$/.test(uiKeyHash)) {
   process.exit(2);
 }
 
-let server: { port: number; publicUrl: string; pairingDir?: string } | undefined;
+let server: RunCoreOptions["server"];
 if (values.port !== undefined || values["public-url"] !== undefined) {
   const port = Number(values.port);
   const publicUrl = values["public-url"];
@@ -47,7 +47,12 @@ if (values.port !== undefined || values["public-url"] !== undefined) {
     console.error("El modo servidor pide --port <1-65535> y --public-url https://<host> (sin ruta).");
     process.exit(2);
   }
-  server = { port, publicUrl: new URL(publicUrl).origin, pairingDir: values["pairing-dir"] };
+  server = {
+    port,
+    publicUrl: new URL(publicUrl).origin,
+    pairingDir: values["pairing-dir"],
+    webDir: fileURLToPath(new URL("../../ui/dist/web", import.meta.url)),
+  };
 }
 
 const result = await runCore({

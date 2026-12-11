@@ -11,6 +11,7 @@ import { newId } from "../store/conventions";
 import { createMcpHandler } from "../mcp/server";
 import { createDevRouter, type DevTools } from "./dev-router";
 import { createRouter, type CoreContext, type CoreRouter, type RouterDeps } from "./router";
+import { createWeb } from "./web";
 
 /** Lo que el router necesita (salvo `bootId` y `startedAt`, que pone el servidor) más lo propio del servidor. */
 export interface StartServerOptions extends Omit<RouterDeps, "bootId" | "startedAt"> {
@@ -28,6 +29,8 @@ export interface StartServerOptions extends Omit<RouterDeps, "bootId" | "started
   dev?: DevTools;
   /** Puerto fijo en 127.0.0.1; por defecto uno libre. El modo servidor lo fija para que `tailscale serve` lo encuentre. */
   port?: number;
+  /** Build de la UI; solo se sirve cuando el core tiene una URL pública HTTPS. */
+  webDir?: string;
 }
 
 export interface CoreServer {
@@ -68,6 +71,7 @@ export async function startServer(opts: StartServerOptions): Promise<CoreServer>
   const publicUrl = opts.publicUrl === undefined ? undefined : new URL(opts.publicUrl);
   const allowedOrigins = new Set([...(opts.allowedOrigins ?? []), ...(publicUrl ? [publicUrl.origin] : [])]);
   const devices = opts.devices ?? createDevices({ store: opts.store });
+  const web = opts.webDir !== undefined && publicUrl?.protocol === "https:" ? createWeb(opts.webDir, publicUrl, devices) : undefined;
   const router = createRouter({ ...opts, devices, bootId, startedAt: Date.now() });
   const served = opts.dev ? { ...router, dev: createDevRouter({ flows: opts.flows, dev: opts.dev }) } : router;
   const mcp = createMcpHandler(served, opts.coreVersion, { dev: opts.dev !== undefined });
@@ -96,7 +100,8 @@ export async function startServer(opts: StartServerOptions): Promise<CoreServer>
       if (!publicUrl) return reject(res, { status: 404, message: "Este core no tiene el modo servidor encendido (--public-url)." });
       return servePairing(req, res, pathname, devices);
     }
-    const auth = authenticate(req, token, devices);
+    if (web && await web.serve(req, res, pathname)) return;
+    const auth = authenticate(req, token, devices) ?? (web?.authenticate(req, pathname) ? "device" : undefined);
     if (auth === undefined) {
       return reject(res, { status: 401, message: "Falta el token: envía Authorization: Bearer <token> (está en core.json) o la llave de un dispositivo emparejado." });
     }

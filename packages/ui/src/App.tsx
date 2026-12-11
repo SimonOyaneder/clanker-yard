@@ -64,6 +64,7 @@ import { type SetupStep, type SetupStepId, setupSteps } from "@/lib/setup"
 import { cn, messageOf } from "@/lib/utils"
 import { Hint } from "./components/common"
 import { PageLoadError } from "@/components/page-load-error"
+import { followSystemTheme } from "@/lib/system-theme"
 
 // Dónde está el usuario: lo que guarda el historial de atrás/adelante. `decision` es el `:decision?` de `/inbox/:decision?`,
 // `tab` el `:tab` de `/p/:proyecto/:tab` y `prId` el PR abierto en Stacks de PR.
@@ -82,14 +83,7 @@ const NO_REPOS: readonly Repo[] = []
 
 // La UI no sabe de dónde vienen los datos ni quién la aloja: `appData` y `host` se los da quien la monta.
 export function App({ appData, host }: { appData: AppData; host: Host }) {
-  // El tema lo decide el host (macOS vía nativeTheme, o el navegador): seguimos prefers-color-scheme.
-  useEffect(() => {
-    const media = window.matchMedia("(prefers-color-scheme: dark)")
-    const syncTheme = () => document.documentElement.classList.toggle("dark", media.matches)
-    syncTheme()
-    media.addEventListener("change", syncTheme)
-    return () => media.removeEventListener("change", syncTheme)
-  }, [])
+  useEffect(followSystemTheme, [])
 
   return (
     <AppDataProvider value={appData}>

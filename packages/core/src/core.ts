@@ -105,7 +105,7 @@ const SETTLE_MS = 5_000;
 /** Con Watch encendido, cada cuánto se sondea un wait además de sus señales: la reconciliación de 10 min del diseño. */
 const WATCH_SAFETY_PROBE_SEC = 600;
 
-export interface StartCoreOptions extends Pick<StartServerOptions, "coreVersion" | "onShutdown" | "allowedOrigins" | "uiKeyHash" | "dev" | "port" | "publicUrl"> {
+export interface StartCoreOptions extends Pick<StartServerOptions, "coreVersion" | "onShutdown" | "allowedOrigins" | "uiKeyHash" | "dev" | "port" | "publicUrl" | "webDir"> {
   incomingReview?: CoreConfig["incomingReview"];
   /**
    * Modo servidor: la carpeta de root donde `sudo clanker-pair <código>` aprueba un dispositivo
@@ -504,6 +504,7 @@ export async function startCore(opts: StartCoreOptions): Promise<Core> {
     dev: opts.dev,
     port: opts.port,
     publicUrl: opts.publicUrl,
+    webDir: opts.webDir,
     devices: createDevices({ store, approvalsDir: opts.pairingDir }),
   });
   if (opts.scheduler !== false) scheduler.start();
