@@ -1,8 +1,9 @@
 import type { BotFinding, CachedIssue, LocalPrCommit, PrDetail } from "@clanker/api"
 import { Columns2, ExternalLink, FileCode2, GitCommitHorizontal, History, MessageSquareDiff, Rows2, ScrollText } from "lucide-react"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useAppData } from "@/app-data"
 import { Hint } from "@/components/common"
+import { useWideLayout } from "@/hooks/use-wide-layout"
 import { IssueLink } from "@/components/project/issue-link"
 import { ChatPanel } from "./chat-panel"
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable"
@@ -24,7 +25,7 @@ import { reviewStatus } from "@/lib/prs/pr-status"
 import { cn } from "@/lib/utils"
 import { CiBadge, LocalChip, MergePill, PrStateIcon, ReviewPill } from "./pr-bits"
 import { usePrCommands } from "./pr-commands"
-import { PR_KEYS, PrContextMenu, usePrShortcuts } from "./pr-menu"
+import { PR_KEYS, PrActionsMenu, PrContextMenu, usePrShortcuts } from "./pr-menu"
 import { PlainMarkdown } from "./plain-markdown"
 import { type DiffCitation, type DiffMode, FileDiff } from "./file-diff"
 import { ProposalTab } from "./proposal-tab"
@@ -74,6 +75,12 @@ export function PrView({ pr, issue, onBack, onControls }: { pr: OpenPr; issue?: 
   const appData = useAppData()
   const chat = usePrChat(pr.id, appData)
   const commands = usePrCommands()
+  const wide = useWideLayout()
+  const { supported: chatSupported, open: chatOpen, setOpen: setChatOpen, toggle: toggleChat, actions: chatActions } = chat
+  const [initiallyWide] = useState(wide)
+  useLayoutEffect(() => {
+    if (!initiallyWide) setChatOpen(false)
+  }, [initiallyWide, setChatOpen])
   // "Chatear sobre este PR" (C en la lista, menú contextual, paleta) abre la vista con el composer enfocado.
   const { focusComposer } = chat
   useEffect(() => {
@@ -90,6 +97,7 @@ export function PrView({ pr, issue, onBack, onControls }: { pr: OpenPr; issue?: 
   }), [subscribe, pr.id, reload])
   const detail = query.data
   const [tab, setTab] = useState<PrTab>("description")
+  const tabStrip = useRef<HTMLDivElement>(null)
   const [scope, setScope] = useState<string>("all")
   const [mode, setModeState] = useState<DiffMode>(() => (readPref<string>(MODE_PREF, "unified") === "split" ? "split" : "unified"))
   const setMode = useCallback((m: DiffMode) => {
@@ -125,7 +133,11 @@ export function PrView({ pr, issue, onBack, onControls }: { pr: OpenPr; issue?: 
     if (!diffOpen) return
     setTab("proposal")
     setDiffOpen(false)
-  }, [diffOpen, setDiffOpen])
+    if (!wide && chatOpen) {
+      toggleChat()
+      requestAnimationFrame(() => tabStrip.current?.scrollIntoView({ block: "start" }))
+    }
+  }, [diffOpen, setDiffOpen, wide, chatOpen, toggleChat])
   const proposal = chat.snapshot?.proposal ?? null
   const chatId = chat.snapshot?.chat.id
   const cite = chat.cite
@@ -133,7 +145,6 @@ export function PrView({ pr, issue, onBack, onControls }: { pr: OpenPr; issue?: 
   const citeFinding = useCallback((f: BotFinding) => cite({ kind: "thread", id: f.id, ...(f.path && { path: f.path }), ...(f.line !== undefined && { line: f.line }), author: "bot de review", text: f.text }), [cite])
 
   // Un objeto nuevo solo cuando algo cambia: el padre los guarda en su estado, y uno nuevo en cada render sería un loop.
-  const { supported: chatSupported, open: chatOpen, toggle: toggleChat, actions: chatActions } = chat
   const controls = useMemo<PrControls>(() => ({
     reload, mode, toggleMode, prevCommit: prev, nextCommit: next, allCommits: all,
     ...(chatSupported ? { chat: { open: chatOpen, toggle: toggleChat, actions: chatActions } } : {}),
@@ -147,7 +158,10 @@ export function PrView({ pr, issue, onBack, onControls }: { pr: OpenPr; issue?: 
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
       if (isTypingTarget(e.target, ["[role='dialog']", "[role='alertdialog']", "[role='menu']", "[role='listbox']"])) return
-      if (e.key === "Escape") onBack()
+      if (e.key === "Escape") {
+        if (!wide && chatOpen) toggleChat()
+        else onBack()
+      }
       else if (e.key.toUpperCase() === PR_VIEW_KEYS.mode) toggleMode()
       else if (tab === "proposal" && (e.key === PR_VIEW_KEYS.prev || e.key === PR_VIEW_KEYS.next)) return
       else if (e.key === PR_VIEW_KEYS.prev && prev) prev()
@@ -158,23 +172,21 @@ export function PrView({ pr, issue, onBack, onControls }: { pr: OpenPr; issue?: 
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [onBack, toggleMode, prev, next, all, tab])
+  }, [onBack, toggleMode, prev, next, all, tab, wide, chatOpen, toggleChat])
 
   const additions = detail?.files.reduce((sum, f) => sum + (f.additions ?? 0), 0) ?? 0
   const deletions = detail?.files.reduce((sum, f) => sum + (f.deletions ?? 0), 0) ?? 0
 
-  return (
-    <ResizablePanelGroup orientation="horizontal" onLayoutChanged={(layout) => {
-      if (layout.chat !== undefined) writePref("prChatSize", Math.round(layout.chat))
-    }}>
-      <ResizablePanel id="pr" minSize="35%">
-    <div className="flex h-full flex-col">
+  const chatVisible = chatSupported && chatOpen
+  const detailPanel = (
+    <div className={cn("flex h-full min-w-0 flex-col overflow-y-auto lg:overflow-hidden", !wide && chatVisible && "hidden")}>
       <PrContextMenu pr={pr}>
-        <header className="flex flex-col gap-2 border-b px-6 pt-5 pb-4">
-          <div className="flex items-center gap-2">
+        <header className="flex flex-none flex-col gap-2 border-b px-3 pt-2 pb-3 lg:px-6 lg:pt-5 lg:pb-4">
+          <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
             {pr.local ? <LocalChip base={pr.local.base} /> : <PrStateIcon pr={pr} />}
-            <h1 className="truncate text-lg font-semibold">{detail?.title ?? titleOf(pr)}</h1>
-            <div className="ml-auto flex flex-none items-center gap-2">
+            <h1 className="min-w-0 flex-1 text-lg font-semibold wrap-anywhere lg:truncate">{detail?.title ?? titleOf(pr)}</h1>
+            {!wide ? <PrActionsMenu pr={pr} /> : null}
+            <div className="flex basis-full flex-wrap items-center gap-2 [@media(pointer:coarse)]:[&_button]:min-h-10 lg:ml-auto lg:flex-none lg:basis-auto lg:flex-nowrap">
               {chatSupported ? (
                 <Hint label={chatOpen ? "Plegar chat" : "Abrir chat"} keys={CHAT_KEYS.toggle}>
                   <Button size="sm" variant="outline" aria-expanded={chatOpen} onClick={toggleChat}>{chatOpen ? "Plegar chat" : "Abrir chat"}</Button>
@@ -187,10 +199,10 @@ export function PrView({ pr, issue, onBack, onControls }: { pr: OpenPr; issue?: 
               ) : null}
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12px] text-muted-foreground">
-            <span>{detail?.base ?? baseOf(pr)}</span>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12px] wrap-anywhere text-muted-foreground">
+            <span className="min-w-0">{detail?.base ?? baseOf(pr)}</span>
             <span aria-hidden>←</span>
-            <span className="text-foreground">{detail?.branch ?? branchOf(pr)}</span>
+            <span className="min-w-0 text-foreground">{detail?.branch ?? branchOf(pr)}</span>
             {detail ? (
               <>
                 <span aria-hidden>·</span>
@@ -220,20 +232,21 @@ export function PrView({ pr, issue, onBack, onControls }: { pr: OpenPr; issue?: 
       </PrContextMenu>
 
       {query.error ? (
-        <div role="alert" className="flex items-center gap-3 px-6 py-5">
-          <p className="text-sm text-destructive">{query.error}</p>
+        <div role="alert" className="flex flex-wrap items-center gap-3 px-3 py-5 lg:px-6">
+          <p className="min-w-0 text-sm wrap-anywhere text-destructive">{query.error}</p>
           <Button variant="outline" size="sm" onClick={query.reload} title="Reintentar (⌘R)">Reintentar</Button>
         </div>
       ) : null}
       {!detail && query.error ? null : !detail ? (
-        <div className="flex flex-col gap-3 px-6 py-5">
+        <div className="flex flex-col gap-3 px-3 py-5 lg:px-6">
           <Skeleton className="h-4 w-2/3" />
           <Skeleton className="h-4 w-1/2" />
           <Skeleton className="h-40 w-full" />
         </div>
       ) : (
-        <Tabs value={tab} onValueChange={(v) => setTab(v as PrTab)} className="min-h-0 flex-1 gap-0">
-          <TabsList className="mx-6 mt-3">
+        <Tabs value={tab} onValueChange={(v) => setTab(v as PrTab)} className="min-w-0 flex-none gap-0 lg:min-h-0 lg:flex-1">
+          <div ref={tabStrip} className="shrink-0 overflow-x-auto px-3 pt-3 pb-0.5 lg:px-6 lg:pb-0">
+          <TabsList className="group-data-[orientation=horizontal]/tabs:h-10 lg:group-data-[orientation=horizontal]/tabs:h-9">
             <TabsTrigger value="description">
               <ScrollText /> Descripción
             </TabsTrigger>
@@ -249,7 +262,8 @@ export function PrView({ pr, issue, onBack, onControls }: { pr: OpenPr; issue?: 
               </TabsTrigger>
             ) : null}
           </TabsList>
-          <TabsContent value="description" className="min-h-0 overflow-y-auto px-6 py-4">
+          </div>
+          <TabsContent value="description" className="min-h-0 px-3 py-4 lg:overflow-y-auto lg:px-6">
             {!pr.local && pr.state.bot.state === "findings" && pr.state.bot.findings.length > 0 && chatSupported ? (
               <BotFindings findings={pr.state.bot.findings} onAsk={citeFinding} />
             ) : null}
@@ -261,7 +275,7 @@ export function PrView({ pr, issue, onBack, onControls }: { pr: OpenPr; issue?: 
               <p className="text-sm text-muted-foreground">{pr.local ? "El PR no tiene descripción: se publicará con el título solo." : "El PR no tiene descripción. Puedes agregarla en GitHub."}</p>
             )}
           </TabsContent>
-          <TabsContent value="commits" className="min-h-0 overflow-y-auto px-6 py-4">
+          <TabsContent value="commits" className="min-h-0 px-3 py-4 lg:overflow-y-auto lg:px-6">
             <Commits detail={detail} viewed={viewedCommits} onViewed={toggleCommit} onOpen={showCommit} />
           </TabsContent>
           <TabsContent value="files" className="flex min-h-0 flex-col">
@@ -286,12 +300,20 @@ export function PrView({ pr, issue, onBack, onControls }: { pr: OpenPr; issue?: 
         </Tabs>
       )}
     </div>
-      </ResizablePanel>
-      {chatSupported && chatOpen ? (
+  )
+  const chatPanel = chatVisible ? <ChatPanel controller={chat} pr={pr} prChildren={commands.childrenOf(pr.id)} onOpenRun={commands.openRunById} /> : null
+  if (!wide) return <div className="h-full min-h-0 min-w-0">{detailPanel}{chatPanel}</div>
+
+  return (
+    <ResizablePanelGroup orientation="horizontal" onLayoutChanged={(layout) => {
+      if (layout.chat !== undefined) writePref("prChatSize", Math.round(layout.chat))
+    }}>
+      <ResizablePanel id="pr" minSize="35%">{detailPanel}</ResizablePanel>
+      {chatPanel ? (
         <>
           <ResizableHandle withHandle />
           <ResizablePanel id="chat" defaultSize={`${readPref("prChatSize", 40)}%`} minSize="30%" maxSize="65%">
-            <ChatPanel controller={chat} pr={pr} prChildren={commands.childrenOf(pr.id)} onOpenRun={commands.openRunById} />
+            {chatPanel}
           </ResizablePanel>
         </>
       ) : null}
@@ -312,17 +334,17 @@ function Commits({ detail, viewed, onViewed, onOpen }: { detail: PrDetail; viewe
           <li key={c.sha} className={cn("flex items-start gap-3 px-4 py-3", viewed.has(c.sha) && "bg-muted/40")}>
             <Checkbox className="mt-0.5" checked={viewed.has(c.sha)} onCheckedChange={(on) => onViewed(c.sha, on === true)} aria-label={`Marcar ${c.sha.slice(0, 9)} como visto`} />
             <button type="button" onClick={() => onOpen(c.sha)} className="flex min-w-0 flex-1 flex-col gap-1 text-left">
-              <span className="flex items-baseline justify-between gap-3">
-                <span className={cn("text-sm font-medium hover:underline", viewed.has(c.sha) && "text-muted-foreground")}>
+              <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 lg:flex-nowrap">
+                <span className={cn("min-w-0 text-sm font-medium wrap-anywhere hover:underline", viewed.has(c.sha) && "text-muted-foreground")}>
                   <span className="mr-2 text-muted-foreground">{i + 1}.</span>
                   {c.subject}
                 </span>
                 <span className="flex-none font-mono text-[12px] text-muted-foreground">{c.sha.slice(0, 9)}</span>
               </span>
-              <span className="text-xs text-muted-foreground">
+              <span className="text-xs wrap-anywhere text-muted-foreground">
                 {c.author} · {ago(c.date)}
               </span>
-              {c.body ? <span className="mt-1 text-xs whitespace-pre-wrap text-muted-foreground">{c.body}</span> : null}
+              {c.body ? <span className="mt-1 text-xs wrap-anywhere whitespace-pre-wrap text-muted-foreground">{c.body}</span> : null}
             </button>
           </li>
         ))}
@@ -356,9 +378,9 @@ function Files({ detail, commit, mode, onMode, onScope, viewed, onViewed, commit
   return (
     <>
       {/* La barra queda fija arriba y solo la lista de archivos hace scroll: el código nunca pasa por detrás de ella. */}
-      <div data-testid="local-pr-files-toolbar" className="flex flex-none flex-wrap items-center gap-2 border-b px-6 pt-4 pb-3">
+      <div data-testid="local-pr-files-toolbar" className="flex min-w-0 flex-none flex-wrap items-center gap-2 border-b px-3 pt-4 pb-3 lg:px-6">
         <Select value={sha ?? "all"} onValueChange={(v) => onScope(v)}>
-          <SelectTrigger size="sm" className="w-[min(520px,60vw)]" aria-label="Qué commits ver">
+          <SelectTrigger size="sm" className="w-full min-w-0 max-w-full lg:w-[min(520px,60vw)]" aria-label="Qué commits ver">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -399,13 +421,13 @@ function Files({ detail, commit, mode, onMode, onScope, viewed, onViewed, commit
         </ToggleGroup>
       </div>
       {/* En bloque, no flex: en una columna flex los archivos (con overflow-hidden) se encogerían en vez de hacer scroll. */}
-      <div data-testid="local-pr-files" className="min-h-0 flex-1 space-y-3 overflow-y-auto px-6 py-4">
+      <div data-testid="local-pr-files" className="min-h-0 min-w-0 flex-1 space-y-3 px-3 py-4 wrap-anywhere lg:overflow-y-auto lg:px-6">
       {commit?.body ? <p className="text-xs whitespace-pre-wrap text-muted-foreground">{commit.body}</p> : null}
       {source?.truncated ? (
         <p className="text-xs text-muted-foreground">El diff es muy grande y se muestra cortado: míralo completo con git diff {detail.baseSha}...{detail.head}.</p>
       ) : null}
       {sha && commitQuery.error ? (
-        <div role="alert" className="flex items-center gap-3">
+        <div role="alert" className="flex flex-wrap items-center gap-3">
           <p className="text-sm text-destructive">{commitQuery.error}</p>
           <Button variant="outline" size="sm" onClick={commitQuery.reload}>Reintentar</Button>
         </div>
@@ -430,8 +452,8 @@ function BotFindings({ findings, onAsk }: { findings: readonly BotFinding[]; onA
       <h3 className="text-sm font-medium">Hallazgos abiertos del bot de review</h3>
       <ul className="space-y-2">
         {findings.map((finding) => (
-          <li key={finding.id} className="flex items-start gap-3 text-sm">
-            <div className="min-w-0 flex-1">
+          <li key={finding.id} className="flex flex-col items-start gap-3 text-sm lg:flex-row">
+            <div className="min-w-0 flex-1 wrap-anywhere">
               {finding.path ? <code className="font-mono text-xs text-muted-foreground">{finding.path}{finding.line ? `:${finding.line}` : ""}</code> : null}
               <p className="whitespace-pre-wrap">{finding.text}</p>
             </div>

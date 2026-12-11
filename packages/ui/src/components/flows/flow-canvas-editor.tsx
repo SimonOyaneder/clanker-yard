@@ -13,6 +13,7 @@ import { KIND } from "@/components/graph/flow-node"
 import { Button } from "@/components/ui/button"
 import { useColorMode } from "@/hooks/use-color-mode"
 import { useLiveQuery } from "@/hooks/use-live"
+import { useWideLayout } from "@/hooks/use-wide-layout"
 import { addStep, branchOwners, connect, edgeSpec, ENDS, marksOf, NODE_SUMMARY, NODE_TYPES, outcomesOf, type Point, positionsOf, removeNodes, setNode, setStart, usedValues, withEdge } from "@/lib/flows/flow-canvas"
 import { describePath, plain } from "@/lib/flows/def-edit"
 import { readPref, writePref } from "@/lib/prefs"
@@ -50,6 +51,9 @@ export function FlowCanvasEditor(props: Props) {
 function Editor({ defId, flow, onChange, errors, warnings }: Props) {
   const appData = useAppData()
   const colorMode = useColorMode()
+  const mobile = !useWideLayout()
+  const canvas = useRef<HTMLDivElement>(null)
+  const properties = useRef<HTMLDivElement>(null)
   const roleDefs = useLiveQuery("library:role", () => appData.defs("role", { includeArchived: true }), { on: DEF_TRIGGERS })
   const flowDefs = useLiveQuery("library:flow", () => appData.defs("flow", { includeArchived: true }), { on: DEF_TRIGGERS })
   const layoutKey = `flow-layout.${defId}`
@@ -178,7 +182,17 @@ function Editor({ defId, flow, onChange, errors, warnings }: Props) {
 
   const selectedId = selection.nodes.length === 1 ? selection.nodes[0]! : null
   const selectedNode = selectedId ? flow.nodes[selectedId] : undefined
+  const selectedEdge = selection.edges.length === 1 ? edges.find((edge) => edge.id === selection.edges[0] && edge.deletable) : undefined
   const select = (id: string) => setSelection({ nodes: [id], edges: [] })
+  const closeProperties = () => {
+    setSelection({ nodes: [], edges: [] })
+    if (mobile) canvas.current?.scrollIntoView({ block: "start" })
+  }
+  const removeEdges = (deleted: FlowEdgeType[]) =>
+    apply((f) => deleted.reduce((acc, edge) => {
+      const node = acc.nodes[edge.source]
+      return node && edge.sourceHandle ? setNode(acc, edge.source, withEdge(node, edge.sourceHandle, undefined)) : acc
+    }, f))
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
@@ -187,13 +201,13 @@ function Editor({ defId, flow, onChange, errors, warnings }: Props) {
         {NODE_TYPES.map((type) => {
           const { Icon } = KIND[type]
           return (
-            <button key={type} type="button" title={NODE_SUMMARY[type]} aria-description={NODE_SUMMARY[type]} onClick={() => add(type)} className="flex items-center gap-1.5 rounded-md border px-2 py-1 hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none">
+            <button key={type} type="button" title={NODE_SUMMARY[type]} aria-description={NODE_SUMMARY[type]} onClick={() => add(type)} className="flex items-center gap-1.5 rounded-md border px-2 py-1 hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none max-lg:min-h-9">
               <Icon className="size-3.5 flex-none text-muted-foreground" aria-hidden />
               <span className="font-mono text-xs">{type}</span>
             </button>
           )
         })}
-        <div className="ml-auto flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5 lg:ml-auto *:max-lg:min-h-9">
           <Hint label="Arrastra el punto de una salida (abajo de cada paso) hasta otro paso para conectarlos. Con un paso o una línea elegidos, Suprimir o Retroceso los borra. Mover un paso no crea una versión: solo guardar los cambios del flujo la crea.">
             <Button size="icon-sm" variant="ghost" aria-label="Cómo se conectan los pasos">
               <Info />
@@ -207,8 +221,8 @@ function Editor({ defId, flow, onChange, errors, warnings }: Props) {
         </div>
       </section>
 
-      <div className="flex min-h-0 flex-1 overflow-hidden rounded-lg border">
-        <div role="group" aria-label={`Canvas del flujo ${flow.id}`} className="min-h-0 min-w-0 flex-1">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border lg:flex-row">
+        <div ref={canvas} role="group" aria-label={`Canvas del flujo ${flow.id}`} className="relative h-72 min-h-0 min-w-0 lg:h-auto lg:flex-1">
           <ReactFlow
             nodes={nodes}
             edges={edges}
@@ -224,14 +238,7 @@ function Editor({ defId, flow, onChange, errors, warnings }: Props) {
             onEdgesChange={onEdgesChange}
             onConnect={onConnect}
             onNodesDelete={(deleted) => apply((f) => removeNodes(f, deleted.map((n) => n.id)))}
-            onEdgesDelete={(deleted) =>
-              apply((f) =>
-                deleted.reduce((acc, e) => {
-                  const node = acc.nodes[e.source]
-                  return node && e.sourceHandle ? setNode(acc, e.source, withEdge(node, e.sourceHandle, undefined)) : acc
-                }, f),
-              )
-            }
+            onEdgesDelete={removeEdges}
             onPaneClick={() => setSelection({ nodes: [], edges: [] })}
             proOptions={{ hideAttribution: true }}
             className="flow-canvas"
@@ -239,17 +246,29 @@ function Editor({ defId, flow, onChange, errors, warnings }: Props) {
             <Background variant={BackgroundVariant.Dots} gap={18} size={1} />
             <Controls position="bottom-right" showInteractive={false} />
           </ReactFlow>
+          {selectedNode ? (
+            <Button size="sm" variant="outline" className="absolute top-2 left-2 z-10 min-h-9 lg:hidden" onClick={() => properties.current?.scrollIntoView({ block: "start" })}>
+              Ver propiedades
+            </Button>
+          ) : selectedEdge ? (
+            <Button size="sm" variant="outline" className="absolute top-2 left-2 z-10 min-h-9 lg:hidden lg:pointer-coarse:inline-flex" onClick={() => {
+              removeEdges([selectedEdge])
+              setSelection({ nodes: [], edges: [] })
+            }}>
+              <X /> Quitar conexión
+            </Button>
+          ) : null}
         </div>
 
         {selectedId && selectedNode ? (
-          <div className="flex w-[300px] flex-none flex-col border-l">
+          <div ref={properties} className="flex min-w-0 flex-none flex-col border-t [overflow-wrap:anywhere] lg:w-[300px] lg:border-t-0 lg:border-l">
             <div className="flex flex-none items-center justify-between border-b px-3 py-1">
               <span className="text-xs font-medium text-muted-foreground">Propiedades</span>
-              <Button size="icon-sm" variant="ghost" aria-label="Cerrar propiedades" onClick={() => setSelection({ nodes: [], edges: [] })}>
+              <Button size="icon-sm" variant="ghost" className="max-lg:size-9" aria-label="Cerrar propiedades" onClick={closeProperties}>
                 <X />
               </Button>
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto p-3">
+            <div className="min-h-0 flex-1 p-3 lg:overflow-y-auto">
               <NodePanel
                 key={selectedId}
                 id={selectedId}
@@ -264,7 +283,7 @@ function Editor({ defId, flow, onChange, errors, warnings }: Props) {
                 onStart={() => apply((f) => setStart(f, selectedId))}
                 onRemove={() => {
                   apply((f) => removeNodes(f, [selectedId]))
-                  setSelection({ nodes: [], edges: [] })
+                  closeProperties()
                 }}
               />
             </div>

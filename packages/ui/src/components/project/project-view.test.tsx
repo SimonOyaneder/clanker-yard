@@ -104,7 +104,7 @@ test("las bloqueadas van en su grupo, cada una con su motivo a la vista", async 
   })
 
   const blocked = screen.getByRole("heading", { name: /Bloqueadas/ }).closest("section")!
-  expect(within(blocked).getByText(/bloqueada por ENG-9183/, { selector: "span.truncate" })).toBeTruthy()
+  expect(within(blocked).getByText(/bloqueada por ENG-9183/)).toBeTruthy()
   expect(within(screen.getByRole("heading", { name: /En cola/ }).closest("section")!).queryByText(/bloqueada por ENG-9183/)).toBeNull()
 })
 

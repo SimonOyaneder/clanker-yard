@@ -63,12 +63,12 @@ function QueueRow({ entry, project }: { entry: QueueEntry; project: ClankerProje
     <li className="border-b last:border-b-0">
       <ContextMenu>
         <ContextMenuTrigger asChild>
-          <div className="flex items-center gap-3 px-3 py-1.5">
-            <span className="size-3.5 flex-none rounded-full border border-muted-foreground/50" />
-            <Button size="xs" variant="link" className="w-20 justify-start truncate px-0 font-mono" aria-label={`Ver issue ${issueKey(issue)}`} onClick={() => actions.openIssue(issue)}>{issueKey(issue)}</Button>
-            <div className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate">{issue.title}</span>
-              <span className="truncate text-xs text-muted-foreground">{entry.reason}</span>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 max-lg:[&_button]:min-h-10 lg:flex-nowrap">
+            <span className="hidden size-3.5 flex-none rounded-full border border-muted-foreground/50 lg:block" />
+            <Button size="xs" variant="link" className="justify-start px-0 font-mono lg:w-20" aria-label={`Ver issue ${issueKey(issue)}`} onClick={() => actions.openIssue(issue)}><span className="truncate">{issueKey(issue)}</span></Button>
+            <div className="flex min-w-0 basis-full flex-col max-lg:order-first lg:flex-1">
+              <span className="wrap-anywhere lg:truncate">{issue.title}</span>
+              <span className="text-xs wrap-anywhere text-muted-foreground lg:truncate">{entry.reason}</span>
             </div>
             <Pill className={state.tone} hint={`${state.hint} ${entry.reason}`}>
               {skipped ? "saltada" : state.label}
@@ -162,23 +162,23 @@ export function ParkedList({ runs, decisions, subjectOf, borrowers, project }: P
             <li key={run.id} className="border-b last:border-b-0">
               <ContextMenu>
                 <ContextMenuTrigger asChild>
-                  <button type="button" onClick={open} className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-accent/60">
+                  <button type="button" onClick={open} className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-left hover:bg-accent/60 lg:flex-nowrap">
                     <RunStatusIcon run={run} />
                     <span className="w-20 flex-none truncate font-mono text-xs text-muted-foreground">{subject.key}</span>
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="truncate">{subject.title}</span>
-                      <span className="flex min-w-0 gap-1 text-xs text-muted-foreground">
+                    <span className="flex min-w-0 basis-full flex-col max-lg:order-first lg:flex-1">
+                      <span className="wrap-anywhere lg:truncate">{subject.title}</span>
+                      <span className="flex min-w-0 flex-wrap gap-1 text-xs text-muted-foreground lg:flex-nowrap">
                         <Hint label={reason.hint}>
                           <span className="flex-none font-medium text-amber-700 dark:text-amber-300">{reason.label}</span>
                         </Hint>
                         <span aria-hidden>·</span>
-                        <span className="truncate">{decision ? decision.title : "su decisión ya se resolvió: vuelve a la cola de su carril apenas haya cupo"}</span>
+                        <span className="min-w-0 wrap-anywhere lg:truncate">{decision ? decision.title : "su decisión ya se resolvió: vuelve a la cola de su carril apenas haya cupo"}</span>
                       </span>
                       {borrower ? (
-                        <span className="truncate text-xs text-sky-700 dark:text-sky-300">Su PR está prestado al carril de mantenimiento ({borrower.flow.slug}): se lo devuelve al terminar.</span>
+                        <span className="text-xs wrap-anywhere text-sky-700 lg:truncate dark:text-sky-300">Su PR está prestado al carril de mantenimiento ({borrower.flow.slug}): se lo devuelve al terminar.</span>
                       ) : null}
                     </span>
-                    <Pill className={tone.neutral} hint={`Flujo ${run.flow.slug}, versión ${run.flow.version}. La corrida sigue con esa versión aunque el flujo cambie.`}>
+                    <Pill className={`${tone.neutral} max-lg:h-auto max-lg:max-w-full max-lg:wrap-anywhere max-lg:whitespace-normal`} hint={`Flujo ${run.flow.slug}, versión ${run.flow.version}. La corrida sigue con esa versión aunque el flujo cambie.`}>
                       {run.flow.slug} v{run.flow.version}
                     </Pill>
                     <RunStatusPill run={run} />

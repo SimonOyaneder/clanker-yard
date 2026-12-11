@@ -168,6 +168,9 @@
     height: 100%;
     overflow: hidden;
   }
+  html.dark {
+    color-scheme: dark;
+  }
   body {
     @apply bg-background font-sans text-[13px] leading-[1.45] text-foreground antialiased;
     /* Inter: dígitos de ancho fijo y la "l" con cola para leer IDs como ENG-9126 */

@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils"
 /** Una sección de Ajustes: `id` es el ancla a la que lleva "Editar filtros". */
 export function Section({ id, title, description, children }: { id: string; title: string; description: ReactNode; children: ReactNode }) {
   return (
-    <section id={`settings-${id}`} aria-labelledby={`settings-${id}-title`} className="flex scroll-mt-14 flex-col gap-4 rounded-lg border bg-card p-4">
+    <section id={`settings-${id}`} aria-labelledby={`settings-${id}-title`} className="flex min-w-0 scroll-mt-16 flex-col gap-4 rounded-lg border bg-card p-3 [overflow-wrap:anywhere] sm:p-4 lg:scroll-mt-14">
       <header className="flex flex-col gap-0.5">
         <h2 id={`settings-${id}-title`} className="text-sm font-semibold">
           {title}
@@ -75,13 +75,13 @@ export function ChipsInput({
       )}
     >
       {value.map((chip) => (
-        <span key={chip} className="inline-flex h-5 items-center gap-0.5 rounded bg-muted pr-0.5 pl-1.5 text-xs">
+        <span key={chip} className="inline-flex min-w-0 items-center gap-0.5 rounded bg-muted pr-0.5 pl-1.5 text-xs lg:min-h-5">
           {chip}
           <button
             type="button"
             aria-label={`Quitar ${chip}`}
             onClick={() => onChange(value.filter((c) => c !== chip))}
-            className="grid size-4 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+            className="grid size-7 shrink-0 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground lg:size-4"
           >
             <X className="size-3" />
           </button>
@@ -143,17 +143,17 @@ export function SaveBar({
   onSave: () => void
 }) {
   return (
-    <div role="region" aria-label="Cambios sin guardar" className="sticky bottom-4 z-10 flex items-center gap-3 rounded-lg border bg-background/95 px-4 py-3 shadow-sm backdrop-blur">
-      <p className={error ? "text-[13px] text-destructive" : "text-[13px] text-muted-foreground"} role={alert ? "alert" : undefined}>
+    <div role="region" aria-label="Cambios sin guardar" className="sticky bottom-2 z-10 flex flex-wrap items-center gap-2 rounded-lg border bg-background/95 p-3 shadow-sm backdrop-blur sm:bottom-4 sm:gap-3 sm:px-4">
+      <p className={cn("min-w-0 text-[13px] [overflow-wrap:anywhere] max-sm:basis-full", error ? "text-destructive" : "text-muted-foreground")} role={alert ? "alert" : undefined}>
         {message}
       </p>
-      <div className="ml-auto flex items-center gap-2">
+      <div className="ml-auto flex flex-wrap justify-end gap-2 *:max-lg:min-h-9">
         <Button size="sm" variant="ghost" onClick={onDiscard} disabled={saving}>
           Descartar
         </Button>
         <Button size="sm" onClick={onSave} disabled={saving || !canSave}>
           Guardar cambios
-          <Shortcut keys="⌘S" className="ml-1 opacity-70" />
+          <Shortcut keys="⌘S" className="ml-1 opacity-70 max-lg:hidden" />
         </Button>
       </div>
     </div>

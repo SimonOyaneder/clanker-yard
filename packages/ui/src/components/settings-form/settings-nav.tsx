@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { cn } from "@/lib/utils"
 
 export interface SettingsNavItem {
@@ -56,10 +56,22 @@ function useActiveSection(ids: string[]) {
  */
 export function SettingsNav({ items }: { items: SettingsNavItem[] }) {
   const [active, setActive] = useActiveSection(items.map((i) => i.id))
+  const nav = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const bar = nav.current
+    const button = bar?.querySelector('[aria-current="location"]')
+    if (!bar || !button || bar.scrollWidth <= bar.clientWidth) return
+    const { left, right } = button.getBoundingClientRect()
+    const bounds = bar.getBoundingClientRect()
+    if (left < bounds.left) bar.scrollLeft += left - bounds.left
+    if (right > bounds.right) bar.scrollLeft += right - bounds.right
+  }, [active])
+
   return (
     <nav
+      ref={nav}
       aria-label="Secciones de Ajustes"
-      className="sticky top-0 z-10 -mx-6 flex gap-1 overflow-x-auto border-b bg-background px-6 py-2 @4xl:top-5 @4xl:mx-0 @4xl:w-44 @4xl:shrink-0 @4xl:flex-col @4xl:self-start @4xl:overflow-visible @4xl:border-0 @4xl:p-0"
+      className="sticky top-0 z-10 flex min-w-0 gap-1 overflow-x-auto border-b bg-background py-1 sm:-mx-6 sm:px-6 sm:py-2 @4xl:top-5 @4xl:mx-0 @4xl:w-44 @4xl:shrink-0 @4xl:flex-col @4xl:self-start @4xl:overflow-visible @4xl:border-0 @4xl:p-0"
     >
       {items.map((item) => (
         <button
@@ -71,7 +83,7 @@ export function SettingsNav({ items }: { items: SettingsNavItem[] }) {
             anchor(item.id)?.scrollIntoView({ block: "start", behavior: "smooth" })
           }}
           className={cn(
-            "shrink-0 rounded-md px-2.5 py-1 text-left text-[13px] whitespace-nowrap text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
+            "shrink-0 rounded-md px-2.5 py-1 text-left text-[13px] whitespace-nowrap text-muted-foreground transition-colors hover:bg-accent hover:text-foreground max-lg:min-h-9",
             item.id === active && "bg-accent font-medium text-foreground",
           )}
         >

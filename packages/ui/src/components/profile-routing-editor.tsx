@@ -53,15 +53,15 @@ export function ProfileRoutingEditor({ id, value, onChange, profiles, emptyText,
         {value.map((route, index) => {
           const rowId = `${id}-${index}`
           return (
-            <li key={index} className="grid grid-cols-[1.25rem_minmax(0,1fr)_7.5rem_auto] items-center gap-2">
+            <li key={index} className="grid grid-cols-[1.25rem_minmax(0,1fr)_auto] items-center gap-2 @md:grid-cols-[1.25rem_minmax(0,1fr)_7.5rem_auto]">
               <span className="text-right text-xs text-muted-foreground tabular-nums">{index + 1}</span>
-              <div>
+              <div className="col-span-2 min-w-0 [&_button]:max-lg:min-h-9 @md:col-span-1">
                 <Label htmlFor={`${rowId}-profile`} className="sr-only">
                   Perfil {index + 1}
                 </Label>
                 <DefSelect id={`${rowId}-profile`} size="sm" value={route.profile} defs={profiles} onChange={(profile) => set(index, { profile })} />
               </div>
-              <div className="flex items-center gap-1.5">
+              <div className="col-start-2 flex min-w-0 items-center gap-1.5 @md:col-start-auto">
                 <Label htmlFor={`${rowId}-max`} className="sr-only">
                   Tope de uso del perfil {index + 1}
                 </Label>
@@ -72,11 +72,11 @@ export function ProfileRoutingEditor({ id, value, onChange, profiles, emptyText,
                   inputMode="numeric"
                   placeholder="Sin tope"
                   aria-invalid={!!error}
-                  className="h-8 w-full text-[13px] tabular-nums"
+                  className="h-8 w-full text-[13px] tabular-nums max-lg:min-h-9"
                 />
                 <span className="text-xs text-muted-foreground">%</span>
               </div>
-              <div className="flex items-center">
+              <div className="flex items-center *:max-lg:size-9">
                 <Hint label="Subir">
                   <Button size="icon-sm" variant="ghost" aria-label={`Subir el perfil ${index + 1}`} disabled={index === 0} onClick={() => onChange(moveRoute(value, index, -1))}>
                     <ArrowUp />

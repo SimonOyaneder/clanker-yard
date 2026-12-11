@@ -54,7 +54,7 @@ export function DefFormFrame({ def, kind, body, onSaved, onCancel, children }: P
     <div className="flex flex-col gap-4">
       <p className="text-[13px] text-muted-foreground">Las corridas en curso siguen con la versión con que empezaron: lo que guardes vale para las corridas nuevas.</p>
       {children}
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 *:max-lg:min-h-9">
         <Button size="sm" disabled={busy} onClick={() => void review()}>
           Guardar…
         </Button>

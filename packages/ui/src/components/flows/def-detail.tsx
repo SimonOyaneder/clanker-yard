@@ -115,15 +115,15 @@ export function DefDetail({ row, defs, onChanged, onFocusChange }: Props) {
   if (focused) return <DefEditor def={def} kind={kind} onCancel={() => setEditing(null)} onSaved={saved} />
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-4 overflow-y-auto px-6 py-5">
+    <div className="@container flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 py-4 [overflow-wrap:anywhere] lg:px-6 lg:py-5">
       <header className="flex flex-col gap-2">
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="truncate text-base font-medium">{nameOf(def)}</h2>
+            <h2 className="text-base font-medium">{nameOf(def)}</h2>
             <p className="font-mono text-xs text-muted-foreground">{def.slug}</p>
             {def.scope === "repo" ? <RepoOrigin def={def} repoName={repos.data?.find((r) => r.repo.id === def.repoId)?.repo.name} /> : null}
           </div>
-          <div className="flex flex-none items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 *:max-lg:min-h-9">
             <Button size="sm" variant={readOnly ? "default" : "secondary"} onClick={() => void duplicate()}>
               <Copy /> {readOnly ? "Duplicar para editar" : "Duplicar"}
             </Button>
@@ -165,7 +165,7 @@ export function DefDetail({ row, defs, onChanged, onFocusChange }: Props) {
         </p>
       </header>
 
-      <section aria-label="Contenido" className={cn("flex flex-col gap-2", editing === null && "min-h-0")}>
+      <section aria-label="Contenido" className="flex flex-none flex-col gap-2">
         {editing === "json" ? (
           <DefEditor def={def} kind={kind} onCancel={() => setEditing(null)} onSaved={saved} />
         ) : editing === "form" && kind === "profile" ? (
@@ -192,15 +192,15 @@ export function DefDetail({ row, defs, onChanged, onFocusChange }: Props) {
                 type="button"
                 aria-pressed={v.version === shown?.version}
                 onClick={() => setVersion(v.version)}
-                className={cn("flex min-w-0 flex-1 items-center gap-3 px-3 py-2 text-left hover:bg-accent", v.version === shown?.version && "bg-accent")}
+                className={cn("flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 text-left hover:bg-accent @md:flex-nowrap @md:gap-x-3", v.version === shown?.version && "bg-accent")}
               >
                 <span className="w-16 flex-none font-medium tabular-nums">versión {v.version}</span>
                 {v.version === def.currentVersion ? <span className="flex-none text-xs text-muted-foreground">vigente</span> : null}
-                <span className="min-w-0 flex-1 truncate text-muted-foreground">guardada por {sourceLabel(v.source)}</span>
+                <span className="order-last basis-full text-muted-foreground @md:order-none @md:min-w-0 @md:flex-1 @md:truncate">guardada por {sourceLabel(v.source)}</span>
                 <Ago at={v.createdAt} className="flex-none text-xs text-muted-foreground" />
               </button>
               {editable && v.version !== def.currentVersion ? (
-                <Button size="sm" variant="ghost" className="mr-1 flex-none" onClick={() => void askRevert(v)} aria-label={`Volver a la versión ${v.version}`}>
+                <Button size="sm" variant="ghost" className="mr-1 flex-none max-lg:min-h-9" onClick={() => void askRevert(v)} aria-label={`Volver a la versión ${v.version}`}>
                   <Undo2 /> Volver a esta versión
                 </Button>
               ) : null}
@@ -264,7 +264,7 @@ function FlowBody({ def }: { def: DefRecord }) {
   return (
     <>
       <h3 className="text-[13px] font-medium">Pasos del flujo · versión {def.version}</h3>
-      <div className="h-[380px] flex-none">
+      <div className="h-72 flex-none lg:h-[380px]">
         <FlowDefGraph def={flow.data} />
       </div>
     </>
@@ -279,8 +279,8 @@ function RoleBody({ def }: { def: DefRecord }) {
       <h3 className="text-[13px] font-medium">Modos · versión {def.version}</h3>
       <ul className="divide-y rounded-lg border text-[13px]">
         {Object.entries(role.data.modes).map(([mode, spec]) => (
-          <li key={mode} className="flex items-baseline gap-3 px-3 py-2">
-            <span className="w-28 flex-none font-mono text-xs">{mode}</span>
+          <li key={mode} className="flex flex-col gap-1 px-3 py-2 @sm:flex-row @sm:items-baseline @sm:gap-3">
+            <span className="font-mono text-xs @sm:w-28 @sm:flex-none">{mode}</span>
             <span className="min-w-0 flex-1 text-muted-foreground">termina con: {spec.outcomes.join(", ")}</span>
           </li>
         ))}
@@ -300,8 +300,8 @@ function ProfileBody({ def }: { def: DefRecord }) {
       <p className="text-[13px] text-muted-foreground">{profileSummary(profile.data)}</p>
       <ul className="divide-y rounded-lg border text-[13px]">
         {Object.entries(profile.data.roles).map(([role, spec]) => (
-          <li key={role} className="flex items-baseline gap-3 px-3 py-2">
-            <span className="w-36 flex-none font-mono text-xs">{role}</span>
+          <li key={role} className="flex flex-col gap-1 px-3 py-2 @sm:flex-row @sm:items-baseline @sm:gap-3">
+            <span className="font-mono text-xs @sm:w-36 @sm:flex-none">{role}</span>
             <span className="min-w-0 flex-1 text-muted-foreground">
               {spec.model}
               {spec.effort ? ` · esfuerzo ${spec.effort}` : ""}

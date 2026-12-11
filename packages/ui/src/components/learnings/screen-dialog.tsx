@@ -67,7 +67,7 @@ export function ScreenDialog({ open, onOpenChange, learnings, onArchived }: Prop
             <Loader2 className="size-4 animate-spin" /> Revisando los propuestos…
           </p>
         ) : state.kind === "error" ? (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="text-sm wrap-anywhere text-destructive">
             {state.message}
           </p>
         ) : state.rejected.length === 0 ? (
@@ -77,7 +77,7 @@ export function ScreenDialog({ open, onOpenChange, learnings, onArchived }: Prop
             <p className="text-sm">
               {state.rejected.length} no cumplen el criterio y se archivarían:
             </p>
-            <ul aria-label="Learnings a archivar" className="max-h-80 divide-y overflow-y-auto rounded border">
+            <ul aria-label="Learnings a archivar" className="max-h-80 divide-y overflow-y-auto rounded border wrap-anywhere">
               {state.rejected.map((v) => (
                 <li key={v.id} className="flex flex-col gap-1 px-3 py-2 text-[13px]">
                   <span className="leading-snug">{textOf(v.id)}</span>
@@ -87,7 +87,7 @@ export function ScreenDialog({ open, onOpenChange, learnings, onArchived }: Prop
             </ul>
           </>
         )}
-        <DialogFooter>
+        <DialogFooter className="max-lg:[&_button]:min-h-11">
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             {state.kind === "ready" && state.rejected.length > 0 ? "Cancelar" : "Cerrar"}
           </Button>

@@ -108,9 +108,9 @@ export function ReposSection({ draft, update, problems, project, registered }: S
                 <ContextMenu>
                   <ContextMenuTrigger asChild>
                     <div className="flex flex-col gap-1.5 px-3 py-2.5">
-                      <div className="flex items-center gap-2">
-                        <span className="font-medium">{name}</span>
-                        {row?.remote ? <span className="font-mono text-xs text-muted-foreground">{row.remote}</span> : null}
+                      <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
+                        <span className="min-w-0 font-medium">{name}</span>
+                        {row?.remote ? <span className="min-w-0 font-mono text-xs text-muted-foreground">{row.remote}</span> : null}
                         {i === 0 ? (
                           <Pill className={tone.neutral} hint="Donde van las issues cuyos labels no calzan con ningún repo.">
                             por defecto
@@ -119,7 +119,7 @@ export function ReposSection({ draft, update, problems, project, registered }: S
                         <DropdownMenu>
                           <Hint label={`Acciones de ${name}`}>
                             <DropdownMenuTrigger asChild>
-                              <Button size="icon-sm" variant="ghost" className="ml-auto" aria-label={`Acciones de ${name}`}>
+                              <Button size="icon-sm" variant="ghost" className="ml-auto max-lg:size-10" aria-label={`Acciones de ${name}`}>
                                 <Ellipsis />
                               </Button>
                             </DropdownMenuTrigger>
@@ -162,7 +162,7 @@ export function ReposSection({ draft, update, problems, project, registered }: S
           })}
         </ul>
       )}
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Select
           value=""
           onValueChange={(id) => {
@@ -171,7 +171,7 @@ export function ReposSection({ draft, update, problems, project, registered }: S
           }}
           disabled={available.length === 0}
         >
-          <SelectTrigger size="sm" aria-label="Agregar un repo registrado" className="w-72">
+          <SelectTrigger size="sm" aria-label="Agregar un repo registrado" className="w-full min-w-0 lg:w-72">
             <Plus />
             <SelectValue placeholder={available.length ? "Agregar un repo registrado" : "No quedan repos por agregar"} />
           </SelectTrigger>
@@ -212,7 +212,7 @@ export function QueueSection({ draft, update, problems }: SectionProps) {
           className="flex-wrap"
         >
           {STATUS_CATEGORIES.map((s) => (
-            <ToggleGroupItem key={s} value={s} className="h-8 px-3 text-[13px]">
+            <ToggleGroupItem key={s} value={s} className="h-10 px-3 text-[13px] lg:h-8">
               {CATEGORY_LABELS[s]}
             </ToggleGroupItem>
           ))}
@@ -287,11 +287,11 @@ export function StatusMappingSection({
           {names.map((name) => {
             const mapped = draft.statusMapping[name]
             return (
-              <li key={name} className="flex items-center gap-3 border-b px-3 py-1.5 last:border-b-0">
-                <span className="min-w-0 flex-1 truncate">{name}</span>
+              <li key={name} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-3 py-1.5 last:border-b-0 lg:flex-nowrap">
+                <span className="min-w-0 basis-full lg:flex-1 lg:truncate">{name}</span>
                 {mapped === undefined && effective.has(name) ? <span className="text-xs text-muted-foreground">hoy: {CATEGORY_LABELS[effective.get(name)!]}</span> : null}
                 <Select value={mapped ?? AUTO} onValueChange={(value) => set(name, value)}>
-                  <SelectTrigger size="sm" aria-label={`Categoría de ${name}`} className="w-40">
+                  <SelectTrigger size="sm" aria-label={`Categoría de ${name}`} className="w-full min-w-0 lg:w-40">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -308,7 +308,7 @@ export function StatusMappingSection({
           })}
         </ul>
       )}
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Input
           aria-label="Nombre de un estado del tracker"
           value={adding}
@@ -320,7 +320,7 @@ export function StatusMappingSection({
             }
           }}
           placeholder="Otro estado, con su nombre exacto"
-          className="h-8 w-80 text-[13px]"
+          className="h-8 w-full text-[13px] lg:w-80"
         />
         <Button size="sm" variant="outline" onClick={add} disabled={!adding.trim()}>
           Agregar estado
@@ -398,7 +398,7 @@ export function FlowSection({
       title="Flujo y parámetros"
       description="Los parámetros pisan los defaults del flujo en este proyecto, sin crear una versión nueva del flujo. Valen para las corridas nuevas; las que ya corren siguen con los suyos."
     >
-      <div className="grid gap-4 @xl:grid-cols-2">
+      <div className="grid gap-4 lg:@xl:grid-cols-2">
         <Field id="default-flow" label="Flujo por defecto" hint="El que corre una issue si no se pide otro.">
           <DefSelect id="default-flow" size="sm" value={draft.defaultFlowId} defs={selectableFlows(flows, draft.defaultFlowId)} emptyLabel="Sin flujo" onChange={(slug) => update({ defaultFlowId: slug })} />
         </Field>
@@ -411,7 +411,7 @@ export function FlowSection({
       ) : groups.own.length === 0 ? (
         <p className="text-[13px] text-muted-foreground">El flujo {draft.defaultFlowId} no declara parámetros con default.</p>
       ) : (
-        <div className="grid gap-4 @xl:grid-cols-2 @3xl:grid-cols-3">
+        <div className="grid gap-4 lg:@xl:grid-cols-2 lg:@3xl:grid-cols-3">
           {groups.own.map((spec) => (
             <ParamField key={spec.name} spec={spec} draft={draft} update={update} problems={problems} readers={spec.flows.filter((f) => f.slug !== draft.defaultFlowId)} also />
           ))}
@@ -423,7 +423,7 @@ export function FlowSection({
             <h3 className="text-[13px] font-medium">Flujos que arrancan solos</h3>
             <p className="text-xs text-muted-foreground">Un conflicto, un comentario o un merge lanzan estos flujos sin pasar por la cola. Leen los mismos parámetros del proyecto.</p>
           </div>
-          <div className="grid gap-4 @xl:grid-cols-2 @3xl:grid-cols-3">
+          <div className="grid gap-4 lg:@xl:grid-cols-2 lg:@3xl:grid-cols-3">
             {groups.triggered.map((spec) => (
               <ParamField key={spec.name} spec={spec} draft={draft} update={update} problems={problems} readers={spec.flows} also={false} />
             ))}
@@ -470,7 +470,7 @@ export function LimitsSection({ draft, update, problems }: SectionProps) {
       title="Apilado y gasto"
       description="Cuándo una issue bloqueada se apila sobre el PR de su bloqueante, dónde se abren los PRs apilados, cuántas corridas del proyecto van a la vez y cuánto puede gastar cada corrida."
     >
-      <div className="grid gap-4 @xl:grid-cols-2 @3xl:grid-cols-3">
+      <div className="grid gap-4 lg:@xl:grid-cols-2 lg:@3xl:grid-cols-3">
         <Field id="stack-on" label="Apilar sobre el PR del bloqueante cuando" hint={option?.hint}>
           <Select value={draft.stackOn} onValueChange={(v) => update({ stackOn: v as ProjectDraft["stackOn"] })}>
             <SelectTrigger id="stack-on" size="sm" className="w-full">
@@ -556,7 +556,7 @@ export function ConventionsSection({ draft, update, problems, hasContext }: Sect
   const set = (change: Partial<ConventionsDraft>) => update({ conventions: { ...c, ...change } })
   return (
     <Section id="conventions" title="Convenciones" description="Reglas del proyecto para los comentarios y los PRs. Lo que dejes vacío lo decide el pack.">
-      <div className="grid gap-4 @xl:grid-cols-2">
+      <div className="grid gap-4 lg:@xl:grid-cols-2">
         <Field id="comment-prefix" label="Prefijo de los comentarios" hint="Empieza cada comentario que el sistema deja en un PR.">
           <Input id="comment-prefix" value={c.commentPrefix} onChange={(e) => set({ commentPrefix: e.target.value })} placeholder="[clanker]" className="h-8 text-[13px]" />
         </Field>

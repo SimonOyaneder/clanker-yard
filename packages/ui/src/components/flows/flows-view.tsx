@@ -1,7 +1,7 @@
 import type { ClankerProject, DefRecord, DefWriteKind } from "@clanker/api"
 import { DEF_TRIGGERS } from "@/lib/live-triggers"
-import { ChevronRight, Plus } from "lucide-react"
-import { useMemo, useState } from "react"
+import { ArrowLeft, ChevronRight, Plus } from "lucide-react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useAppData } from "@/app-data"
 import { DefDetail } from "@/components/flows/def-detail"
 import { RowPills, UsedBy } from "@/components/flows/flow-parts"
@@ -11,6 +11,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useLiveQuery } from "@/hooks/use-live"
+import { useWideLayout } from "@/hooks/use-wide-layout"
 import { KIND_LABEL, libraryRows, nameOf, type LibraryRow } from "@/lib/flows/defs-library"
 import { cn } from "@/lib/utils"
 
@@ -34,6 +35,7 @@ const byName = (a: LibraryRow, b: LibraryRow) => nameOf(a.def).localeCompare(nam
 // proyectos se usan. Los flujos internos (los que lanza el sistema) van aparte y plegados: no se eligen.
 export function FlowsView({ projects }: { projects: ClankerProject[] }) {
   const appData = useAppData()
+  const mobile = !useWideLayout()
   const [tab, setTab] = useState<DefWriteKind>("flow")
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [showArchived, setShowArchived] = useState(false)
@@ -41,6 +43,8 @@ export function FlowsView({ projects }: { projects: ClankerProject[] }) {
   const [creatingProfile, setCreatingProfile] = useState(false)
   // Editando un flujo la vista es solo el editor: sin pestañas ni lista.
   const [editingFlow, setEditingFlow] = useState(false)
+  const backButton = useRef<HTMLButtonElement>(null)
+  const openedRow = useRef<HTMLButtonElement>(null)
 
   const flows = useLiveQuery("library:flow", () => appData.defs("flow", { includeArchived: true }), { on: DEF_TRIGGERS })
   const roles = useLiveQuery("library:role", () => appData.defs("role", { includeArchived: true }), { on: DEF_TRIGGERS })
@@ -61,6 +65,20 @@ export function FlowsView({ projects }: { projects: ClankerProject[] }) {
   const internal = rows.filter((r) => r.internal)
   const current = rows.find((r) => r.def.id === selectedId) ?? choosable[0] ?? internal[0] ?? null
   const internalOpen = showInternal || (current?.internal ?? false)
+  const showMobileDetail = mobile && current !== null && current.def.id === selectedId
+
+  useEffect(() => {
+    if (showMobileDetail && !editingFlow) backButton.current?.focus()
+  }, [showMobileDetail, editingFlow])
+
+  const back = () => {
+    setSelectedId(null)
+    requestAnimationFrame(() => openedRow.current?.focus())
+  }
+  const select = (id: string, button: HTMLButtonElement) => {
+    openedRow.current = button
+    setSelectedId(id)
+  }
 
   const open = (def?: DefRecord) => {
     reloadAll()
@@ -69,17 +87,17 @@ export function FlowsView({ projects }: { projects: ClankerProject[] }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className={cn("flex flex-none flex-wrap items-center gap-3 border-b px-4 py-2", editingFlow && "hidden")}>
+      <div className={cn("flex flex-none flex-wrap items-center gap-2 border-b px-3 py-2 lg:gap-3 lg:px-4", (editingFlow || showMobileDetail) && "hidden")}>
         <Tabs value={tab} onValueChange={(v) => (setTab(v as DefWriteKind), setSelectedId(null))} className="gap-0">
-          <TabsList>
+          <TabsList className="max-lg:min-h-11">
             {KINDS.map((kind) => (
-              <TabsTrigger key={kind} value={kind}>
+              <TabsTrigger key={kind} value={kind} className="max-lg:min-h-9">
                 {KIND_LABEL[kind].plural} <span className="text-xs tabular-nums opacity-70">{queries[kind].data?.filter((d) => d.archivedAt === null).length ?? ""}</span>
               </TabsTrigger>
             ))}
           </TabsList>
         </Tabs>
-        <p className="min-w-0 flex-1 truncate text-[13px] text-muted-foreground" title={INTRO[tab]}>
+        <p className="basis-full text-[13px] text-muted-foreground lg:min-w-0 lg:flex-1 lg:truncate" title={INTRO[tab]}>
           {INTRO[tab]}
         </p>
         {tab === "profile" && profiles.data ? (
@@ -109,12 +127,12 @@ export function FlowsView({ projects }: { projects: ClankerProject[] }) {
       ) : defs.length === 0 ? (
         <Message>{NOTHING_YET[tab]}</Message>
       ) : (
-        <div className={cn("grid min-h-0 flex-1", editingFlow ? "grid-cols-[minmax(0,1fr)]" : "grid-cols-[minmax(340px,480px)_minmax(0,1fr)]")}>
-          <div className={cn("min-h-0 overflow-y-auto border-r", editingFlow && "hidden")}>
+        <div className={cn("grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)]", !editingFlow && "lg:grid-cols-[minmax(340px,480px)_minmax(0,1fr)]")}>
+          <div className={cn("min-h-0 overflow-y-auto lg:border-r", (editingFlow || showMobileDetail) && "hidden")}>
             {rows.length === 0 ? <p className="px-4 py-6 text-[13px] text-muted-foreground">No hay nada que mostrar con los archivados ocultos.</p> : null}
             <ul aria-label={KIND_LABEL[tab].plural} className="divide-y">
               {choosable.map((row) => (
-                <Row key={row.def.id} row={row} kind={tab} active={row.def.id === current?.def.id} onSelect={() => setSelectedId(row.def.id)} />
+                <Row key={row.def.id} row={row} kind={tab} active={row.def.id === current?.def.id} onSelect={(button) => select(row.def.id, button)} />
               ))}
             </ul>
             {internal.length > 0 ? (
@@ -123,7 +141,7 @@ export function FlowsView({ projects }: { projects: ClankerProject[] }) {
                   type="button"
                   aria-expanded={internalOpen}
                   onClick={() => setShowInternal(!internalOpen)}
-                  className="flex w-full items-center gap-2 bg-muted/40 px-4 py-2 text-left text-[13px] font-medium hover:bg-muted/60"
+                  className="flex w-full items-center gap-2 bg-muted/40 px-4 py-2 text-left text-[13px] font-medium hover:bg-muted/60 max-lg:min-h-11"
                 >
                   <ChevronRight className={cn("size-3.5 transition-transform", internalOpen && "rotate-90")} />
                   Internos
@@ -134,7 +152,7 @@ export function FlowsView({ projects }: { projects: ClankerProject[] }) {
                     <p className="px-4 pt-2 pb-1 text-xs text-pretty text-muted-foreground">Los lanza el sistema por dentro (feedback de PR, rebase, mantenimiento). Se muestran para que los veas, pero no se eligen como flujo de un proyecto.</p>
                     <ul aria-label="Flujos internos" className="divide-y">
                       {internal.map((row) => (
-                        <Row key={row.def.id} row={row} kind={tab} active={row.def.id === current?.def.id} onSelect={() => setSelectedId(row.def.id)} />
+                        <Row key={row.def.id} row={row} kind={tab} active={row.def.id === current?.def.id} onSelect={(button) => select(row.def.id, button)} />
                       ))}
                     </ul>
                   </>
@@ -142,7 +160,14 @@ export function FlowsView({ projects }: { projects: ClankerProject[] }) {
               </div>
             ) : null}
           </div>
-          <div className="min-h-0 min-w-0">
+          <div className={cn("flex min-h-0 min-w-0 flex-col", mobile && !editingFlow && !showMobileDetail && "hidden")}>
+            {showMobileDetail && !editingFlow ? (
+              <div className="border-b px-3 py-1">
+                <Button ref={backButton} variant="ghost" className="min-h-11" onClick={back}>
+                  <ArrowLeft /> Volver a {KIND_LABEL[tab].plural.toLowerCase()}
+                </Button>
+              </div>
+            ) : null}
             {current ? (
               <DefDetail key={current.def.id} row={current} defs={defs} onChanged={open} onFocusChange={setEditingFlow} />
             ) : (
@@ -160,15 +185,15 @@ function Message({ children }: { children: React.ReactNode }) {
   return <div className="flex flex-col items-start gap-3 px-6 pt-5 text-[13px] text-muted-foreground">{children}</div>
 }
 
-function Row({ row, kind, active, onSelect }: { row: LibraryRow; kind: DefWriteKind; active: boolean; onSelect: () => void }) {
+function Row({ row, kind, active, onSelect }: { row: LibraryRow; kind: DefWriteKind; active: boolean; onSelect: (button: HTMLButtonElement) => void }) {
   const { def } = row
   return (
     <li>
       <button
         type="button"
         aria-pressed={active}
-        onClick={onSelect}
-        className={cn("flex w-full flex-col gap-1 px-4 py-2.5 text-left hover:bg-accent", active && "bg-accent", def.archivedAt !== null && "opacity-70")}
+        onClick={(event) => onSelect(event.currentTarget)}
+        className={cn("flex w-full flex-col items-stretch gap-1 px-4 py-2.5 text-left hover:bg-accent", active && "lg:bg-accent", def.archivedAt !== null && "opacity-70")}
       >
         <span className="flex items-baseline gap-2">
           <span className="min-w-0 truncate text-[13px] font-medium">{nameOf(def)}</span>

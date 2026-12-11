@@ -70,15 +70,15 @@ export function FileDiff({ file, mode, viewed, onViewed, onCite }: { file: DiffF
     return () => window.removeEventListener("keydown", onKey)
   })
   return (
-    <section className={cn("overflow-hidden rounded-lg border", viewed && "opacity-80")} aria-label={file.path}>
-      <header className="flex items-center gap-2 border-b bg-muted/50 px-3 py-2 font-mono text-[12px]">
-        <button type="button" onClick={() => setOpen((o) => !o)} className="truncate text-left hover:underline" aria-expanded={open}>
+    <section className={cn("min-w-0 overflow-hidden rounded-lg border", viewed && "opacity-80")} aria-label={file.path}>
+      <header className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b bg-muted/50 px-3 py-2 font-mono text-[12px] lg:flex-nowrap">
+        <button type="button" onClick={() => setOpen((o) => !o)} className="min-w-0 basis-full text-left wrap-anywhere hover:underline lg:basis-auto lg:truncate" aria-expanded={open}>
           {file.path}
         </button>
         {status ? <span className="rounded bg-muted px-1.5 text-muted-foreground">{status}</span> : null}
-        <span className="ml-auto flex-none text-viz-3">+{file.additions}</span>
+        <span className="flex-none text-viz-3 lg:ml-auto">+{file.additions}</span>
         <span className="flex-none text-destructive">−{file.deletions}</span>
-        <label className="ml-2 flex flex-none items-center gap-1.5 font-sans text-xs text-muted-foreground">
+        <label className="ml-auto flex flex-none items-center gap-1.5 font-sans text-xs text-muted-foreground [@media(pointer:coarse)]:min-h-9 lg:ml-2">
           <Checkbox checked={viewed} onCheckedChange={(on) => onViewed(on === true)} aria-label={`Marcar ${file.path} como visto`} />
           {viewed ? <Check className="size-3.5" /> : null} Visto
         </label>
@@ -86,8 +86,15 @@ export function FileDiff({ file, mode, viewed, onViewed, onCite }: { file: DiffF
       {!open ? null : file.status === "binary" ? (
         <p className="px-3 py-2 text-xs text-muted-foreground">Archivo binario: no se muestra el cambio.</p>
       ) : (
-        <div className="overflow-x-auto">
-          <table className={cn("w-full border-collapse font-mono text-[12px] leading-5", mode === "split" && "table-fixed")}>
+        <>
+        {marked && citable ? (
+          <div className="flex flex-wrap gap-1 border-b px-3 py-1">
+            <Button variant="ghost" size="sm" onClick={() => cite(marked.from, marked.to)}>Preguntar al clanker</Button>
+            <Button variant="ghost" size="sm" onClick={() => setMarked(null)}>Quitar la marca</Button>
+          </div>
+        ) : null}
+        <div className="overflow-x-auto overscroll-x-contain" role="region" aria-label={`Diff de ${file.path}`} tabIndex={0}>
+          <table className={cn("w-full border-collapse font-mono text-[12px] leading-5", mode === "split" && "min-w-[36rem] table-fixed lg:min-w-0")}>
             {mode === "split" ? (
               // Los dos lados siempre a la mitad, en todos los archivos.
               <colgroup>
@@ -144,14 +151,15 @@ export function FileDiff({ file, mode, viewed, onViewed, onCite }: { file: DiffF
                   )}
             </tbody>
           </table>
-          {!all && file.lines.length > LINES_PER_FILE ? (
-            <div className="border-t px-3 py-2">
-              <Button variant="ghost" size="sm" onClick={() => setAll(true)}>
-                Mostrar las {file.lines.length - LINES_PER_FILE} líneas que faltan
-              </Button>
-            </div>
-          ) : null}
         </div>
+        {!all && file.lines.length > LINES_PER_FILE ? (
+          <div className="border-t px-3 py-2">
+            <Button variant="ghost" size="sm" className="h-auto min-h-8 whitespace-normal" onClick={() => setAll(true)}>
+              Mostrar las {file.lines.length - LINES_PER_FILE} líneas que faltan
+            </Button>
+          </div>
+        ) : null}
+        </>
       )}
     </section>
   )

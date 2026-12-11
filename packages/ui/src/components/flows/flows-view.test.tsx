@@ -3,16 +3,21 @@ import type { DefRecord } from "@clanker/api"
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest"
 import { App } from "@/App"
-import type { AppData } from "@/app-data"
+import { AppDataProvider, type AppData } from "@/app-data"
 import { browserHost } from "@/browser-host"
+import { FlowsView } from "@/components/flows/flows-view"
+import { TooltipProvider } from "@/components/ui/tooltip"
 import { createMemoryAppData } from "@/demo/memory-app-data"
+import { LiveProvider } from "@/hooks/use-live"
+import { HostProvider } from "@/host"
 
 // Cada test monta la app entera y recorre el editor: solos tardan 1 a 4 s, y con la suite en paralelo pasaban de los
 // 5 s por defecto.
 vi.setConfig({ testTimeout: 15_000 })
 
+let narrow = false
 beforeAll(() => {
-  window.matchMedia = ((query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as typeof window.matchMedia
+  window.matchMedia = ((query: string) => ({ matches: !narrow && query.includes("min-width"), media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as typeof window.matchMedia
   globalThis.ResizeObserver = class {
     observe() {}
     unobserve() {}
@@ -21,7 +26,10 @@ beforeAll(() => {
   Element.prototype.scrollIntoView = () => {}
   Element.prototype.hasPointerCapture = () => false
 })
-beforeEach(() => localStorage.clear())
+beforeEach(() => {
+  narrow = false
+  localStorage.clear()
+})
 afterEach(cleanup)
 
 async function openFlows(overrides: Partial<AppData> = {}) {
@@ -33,6 +41,31 @@ async function openFlows(overrides: Partial<AppData> = {}) {
 }
 
 const rowOf = (slug: string) => screen.getByText(slug, { selector: "span.font-mono" }).closest("li")!
+
+test("en una pantalla angosta el detalle se abre desde la lista y permite volver a ella", async () => {
+  narrow = true
+  render(
+    <AppDataProvider value={createMemoryAppData()}>
+      <HostProvider value={browserHost}>
+        <TooltipProvider>
+          <LiveProvider>
+            <FlowsView projects={[]} />
+          </LiveProvider>
+        </TooltipProvider>
+      </HostProvider>
+    </AppDataProvider>,
+  )
+  const list = await screen.findByRole("list", { name: "Flujos" })
+  expect(list.parentElement?.classList.contains("hidden")).toBe(false)
+  expect(screen.queryByRole("button", { name: "Volver a flujos" })).toBeNull()
+
+  fireEvent.click(within(await waitFor(() => rowOf("de-issue-a-pr"))).getByRole("button"))
+  const back = await screen.findByRole("button", { name: "Volver a flujos" })
+  expect(list.parentElement?.classList.contains("hidden")).toBe(true)
+  expect(document.activeElement).toBe(back)
+  fireEvent.click(back)
+  expect(list.parentElement?.classList.contains("hidden")).toBe(false)
+})
 
 test("la vista lista los flujos con su origen, versión y proyectos, y abre el grafo del primero", async () => {
   await openFlows()

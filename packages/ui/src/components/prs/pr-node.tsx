@@ -1,6 +1,7 @@
 import { Handle, type NodeProps, Position } from "@xyflow/react"
 import { Repeat2 } from "lucide-react"
 import { memo } from "react"
+import { useWideLayout } from "@/hooks/use-wide-layout"
 import { absolute, ago } from "@/lib/format"
 import { draftTone, reviewStatus, reviewTone } from "@/lib/prs/pr-status"
 import { baseOf, branchOf, isDraft, type OpenPr, repoNameOf, titleOf } from "@/lib/prs/prs"
@@ -8,7 +9,7 @@ import { cn } from "@/lib/utils"
 import { Hint, Pill } from "../common"
 import { ChatProposalChip, CiBadge, CombinedBaseChip, Labels, LocalChip, MergePill, mergeRing, PrStateIcon, Reviewer, ReviewPill, ReviewSignals, Signals } from "./pr-bits"
 import { OPEN_HINT, usePrActions } from "./pr-commands"
-import { PrContextMenu } from "./pr-menu"
+import { PrActionsMenu, PrContextMenu } from "./pr-menu"
 import { PrNotes } from "./pr-notes"
 
 export interface PrNodeData extends Record<string, unknown> {
@@ -27,6 +28,7 @@ export const NODE_HEIGHT = 196
 // xyflow re-renderiza un nodo cuando cambia su objeto; con los datos y las acciones estables, solo cuando cambia su PR.
 export const PrNode = memo(function PrNode({ data }: NodeProps & { data: PrNodeData }) {
   const commands = usePrActions()
+  const wide = useWideLayout()
   const { pr, dimmed, issueKey, combined } = data
   const { state } = pr
   const review = reviewStatus(pr)
@@ -39,11 +41,11 @@ export const PrNode = memo(function PrNode({ data }: NodeProps & { data: PrNodeD
         role="group"
         tabIndex={0}
         aria-label={`${pr.ref ? `#${pr.ref.number}` : branchOf(pr)} ${titleOf(pr)}`}
-        title={pr.local ? undefined : OPEN_HINT}
+        title={pr.local || !wide ? undefined : OPEN_HINT}
         onFocus={() => commands.select(pr.id)}
         onClick={() => commands.select(pr.id)}
         onKeyDown={(e) => {
-          if (e.key !== "Enter") return
+          if (e.key !== "Enter" || e.target !== e.currentTarget) return
           // xyflow también abre el nodo con Enter (`onNodeClick`): una sola vez.
           e.stopPropagation()
           e.preventDefault()
@@ -60,11 +62,11 @@ export const PrNode = memo(function PrNode({ data }: NodeProps & { data: PrNodeD
         <Handle type="target" position={Position.Top} isConnectable={false} className="!opacity-0" />
         <Handle type="source" position={Position.Bottom} isConnectable={false} className="!opacity-0" />
 
-        <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground lg:flex-nowrap">
           <PrStateIcon pr={pr} />
           <span className="truncate">{repoNameOf(pr)}</span>
           {pr.ref ? <span className="font-mono">#{pr.ref.number}</span> : null}
-          <span className="ml-auto flex items-center gap-1">
+          <span className="ml-auto flex flex-wrap items-center gap-1 lg:flex-nowrap">
             {pr.local ? <LocalChip base={pr.local.base} /> : isDraft(pr) ? (
               <Pill className={draft.pill} hint="Draft: todavía no está listo para review">
                 {draft.label}
@@ -73,9 +75,10 @@ export const PrNode = memo(function PrNode({ data }: NodeProps & { data: PrNodeD
             {pr.chatProposal ? <ChatProposalChip status={pr.chatProposal} /> : null}
             <Signals pr={pr} />
           </span>
+          {!wide ? <PrActionsMenu pr={pr} /> : null}
         </div>
 
-        <h3 className="line-clamp-2 text-[13px] leading-snug font-medium">{titleOf(pr)}</h3>
+        <h3 className="text-[13px] leading-snug font-medium wrap-anywhere lg:line-clamp-2">{titleOf(pr)}</h3>
 
         <div className="flex min-w-0 items-center gap-1 font-mono text-[10.5px] text-muted-foreground">
           <span className="truncate rounded bg-muted px-1 py-px" title={baseOf(pr)}>

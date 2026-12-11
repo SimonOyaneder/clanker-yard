@@ -1,9 +1,10 @@
 import type { FlowDef, RunDetail, StepRunId } from "@clanker/api"
-import { Background, BackgroundVariant, Controls, MarkerType, type Node, ReactFlow, ReactFlowProvider, useReactFlow, useStore } from "@xyflow/react"
+import { Background, BackgroundVariant, Controls, MarkerType, type Node, ReactFlow, ReactFlowProvider, useNodesInitialized, useReactFlow, useStore } from "@xyflow/react"
 import "@xyflow/react/dist/style.css"
 import { useEffect, useMemo } from "react"
 import { FlowEdge, type FlowEdgeType } from "@/components/graph/flow-edge"
 import { FlowNode, type FlowNodeData, type NodeCommands } from "@/components/graph/flow-node"
+import { useWideLayout } from "@/hooks/use-wide-layout"
 import { type RunCommands, useRunCommands } from "@/components/run/run-commands"
 import { useColorMode } from "@/hooks/use-color-mode"
 import { stepCaps } from "@/lib/project/run-commands"
@@ -88,12 +89,14 @@ function toFlow(shape: GraphShape, boxes: Map<string, NodeBox>, run: RunDetail, 
 }
 
 // Al cambiar el ancho del lienzo (se abre el panel del paso, se arrastra su borde) el flujo vuelve a caber.
-function FitOnResize() {
+function FitOnResize({ initialNode }: { initialNode?: string }) {
   const { fitView } = useReactFlow()
   const width = useStore((s) => s.width)
+  const measured = useNodesInitialized()
   useEffect(() => {
-    void fitView({ padding: 0.1, maxZoom: 1, duration: 150 })
-  }, [width, fitView])
+    if (!measured) return
+    void fitView({ padding: 0.1, maxZoom: 1, duration: 150, ...(initialNode && { nodes: [{ id: initialNode }] }) })
+  }, [width, fitView, initialNode, measured])
   return null
 }
 
@@ -101,9 +104,12 @@ function FitOnResize() {
 // sobre el nodo enfocado) abre el nodo, si quien lo usa lo pide.
 function GraphCanvas({ nodes, edges, label, onSelect }: { nodes: Node<FlowNodeData>[]; edges: FlowEdgeType[]; label: string; onSelect?: (nodeId: string) => void }) {
   const colorMode = useColorMode()
+  const wide = useWideLayout()
+  // En un teléfono encuadrar el flujo entero de entrada vuelve ilegibles los nodos.
+  const initialNode = wide ? undefined : nodes[0]?.id
   return (
     <div
-      className="h-full overflow-hidden rounded-lg border"
+      className="h-full min-w-0 overflow-hidden rounded-lg border"
       role="group"
       aria-label={label}
       onKeyDown={(e) => {
@@ -119,19 +125,21 @@ function GraphCanvas({ nodes, edges, label, onSelect }: { nodes: Node<FlowNodeDa
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
           colorMode={colorMode}
-          fitView
+          fitView={wide}
           fitViewOptions={{ padding: 0.1, maxZoom: 1 }}
           minZoom={0.2}
           maxZoom={1.5}
           nodesConnectable={false}
           nodesDraggable={false}
+          zoomOnScroll={wide}
+          preventScrolling={wide}
           onNodeClick={(_, node) => node.data.node.kind !== "end" && onSelect?.(node.id)}
           proOptions={{ hideAttribution: true }}
           className="flow-canvas"
         >
           <Background variant={BackgroundVariant.Dots} gap={18} size={1} />
-          <Controls position="bottom-right" showInteractive={false} />
-          <FitOnResize />
+          <Controls position={wide ? "bottom-right" : "top-right"} showInteractive={false} className="max-lg:[&_button]:size-10 max-lg:[&_button>svg]:max-w-4 max-lg:[&_button>svg]:max-h-4" />
+          <FitOnResize {...(initialNode && { initialNode })} />
         </ReactFlow>
       </ReactFlowProvider>
     </div>

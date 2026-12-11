@@ -40,12 +40,12 @@ export function IssueView({ id, slug, issues, runs, openPrs }: Props) {
     ...issue.relations.related.map((ref) => ({ label: "Relacionada con", ref })),
   ]
   return (
-    <article className="flex max-w-3xl flex-col gap-6">
+    <article className="flex max-w-3xl min-w-0 flex-col gap-6 wrap-anywhere">
       <header className="flex flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
           <span className="font-mono">{issueKey(issue)}</span><span aria-hidden>·</span><span>{issue.rawStatus}</span>
           {issue.ref.tracker !== "local" ? (
-            <Button size="xs" variant="ghost" className="ml-auto" onClick={() => actions.openExternal(issue.ref.url)}>
+            <Button size="xs" variant="ghost" className="ml-auto max-lg:min-h-10" onClick={() => actions.openExternal(issue.ref.url)}>
               Abrir en {issue.ref.tracker === "linear" ? "Linear" : issue.ref.tracker}<ArrowUpRight />
             </Button>
           ) : null}
@@ -67,9 +67,9 @@ export function IssueView({ id, slug, issues, runs, openPrs }: Props) {
           <ul className="mt-1 divide-y rounded-lg border bg-card">
             {relatedRuns.map((run) => (
               <li key={run.id}>
-                <Button variant="ghost" className="h-auto w-full justify-start py-2.5 text-left" onClick={() => actions.openRun(slug, run.id)}>
+                <Button variant="ghost" className="h-auto w-full flex-wrap justify-start py-2.5 text-left lg:flex-nowrap" onClick={() => actions.openRun(slug, run.id)}>
                   <RunStatusIcon run={run} />
-                  <span className="min-w-0 flex-1 truncate">{run.flow.slug}</span>
+                  <span className="min-w-0 basis-full wrap-anywhere max-lg:order-first max-lg:whitespace-normal lg:flex-1 lg:truncate">{run.flow.slug}</span>
                   <Ago at={run.startedAt} className="text-xs font-normal text-muted-foreground" />
                   <RunStatusPill run={run} /><ChevronRight className="size-3 text-muted-foreground" />
                 </Button>
@@ -90,7 +90,7 @@ export function IssueView({ id, slug, issues, runs, openPrs }: Props) {
           </ul>
         </section>
       ) : null}
-      {issue.body.trim() ? <section className="break-words"><SectionTitle>Descripción</SectionTitle><PlainMarkdown source={issue.body} /></section> : null}
+      {issue.body.trim() ? <section className="min-w-0"><SectionTitle>Descripción</SectionTitle><PlainMarkdown source={issue.body} /></section> : null}
       {!issue.body.trim() && !relations.length && !relatedRuns.length && prsQuery.data && !prs.length ? (
         <p className="text-sm text-muted-foreground">Cuando se inicie una corrida o se vincule un PR, aparecerá aquí.</p>
       ) : null}
@@ -103,8 +103,8 @@ function RelatedIssue({ label, target, cached }: { label: string; target: IssueR
   const text = <><span className="text-xs font-normal text-muted-foreground">{label}</span><span className="font-mono text-xs">{issueKey({ ref: target })}</span></>
   if (!cached && target.tracker === "local") return <span className="flex items-center gap-2 px-4 py-2">{text}</span>
   return (
-    <Button variant="ghost" className="h-auto w-full justify-start py-2.5" onClick={() => cached ? actions.openIssue(cached) : actions.openExternal(target.url)}>
-      {text}<span className="min-w-0 flex-1 truncate text-left">{cached?.title}</span>
+    <Button variant="ghost" className="h-auto min-h-11 w-full justify-start py-2.5 lg:min-h-0" onClick={() => cached ? actions.openIssue(cached) : actions.openExternal(target.url)}>
+      {text}<span className="min-w-0 flex-1 text-left wrap-anywhere whitespace-normal lg:truncate">{cached?.title}</span>
       {cached ? <ChevronRight className="size-3" /> : <ArrowUpRight className="size-3" />}
     </Button>
   )
@@ -116,10 +116,10 @@ function IssuePrRow({ pr, openPr }: { pr: CachedPr; openPr: OpenPr | undefined }
   const label = pr.ref ? `${pr.repo}#${pr.ref.number}` : pr.local?.branch
   const url = pr.ref ? (pr.state?.url ?? `https://github.com/${pr.ref.repo}/pull/${pr.ref.number}`) : null
   return (
-    <Button variant="ghost" className="h-auto w-full justify-start py-2.5 text-left" disabled={!openPr && !url} onClick={() => openPr ? commands.view(openPr) : url && actions.openExternal(url)}>
+    <Button variant="ghost" className="h-auto min-h-11 w-full justify-start py-2.5 text-left lg:min-h-0" disabled={!openPr && !url} onClick={() => openPr ? commands.view(openPr) : url && actions.openExternal(url)}>
       <GitPullRequest className="text-muted-foreground" />
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate">{openPr ? titleOf(openPr) : pr.state?.title ?? pr.local?.title ?? label}</span>
+        <span className="wrap-anywhere whitespace-normal lg:truncate">{openPr ? titleOf(openPr) : pr.state?.title ?? pr.local?.title ?? label}</span>
         {(openPr || pr.state?.title || pr.local?.title) ? <span className="truncate font-mono text-xs font-normal text-muted-foreground">{label}</span> : null}
       </span>
       {openPr || pr.local ? <ChevronRight className="size-3" /> : <span className="flex items-center gap-1 text-xs text-muted-foreground">GitHub<ArrowUpRight /></span>}

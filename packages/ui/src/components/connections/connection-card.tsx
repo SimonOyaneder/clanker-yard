@@ -47,12 +47,12 @@ export function ConnectionCard({ icon, title, account, status, chips, primary, m
     <ContextMenu>
       <ContextMenuTrigger asChild>
         <Card role="group" aria-label={title} className="gap-0 py-0">
-          <header className="flex items-center gap-3 border-b px-4 py-3">
+          <header className="flex flex-wrap items-center gap-2 border-b px-3 py-3 sm:gap-3 sm:px-4">
             <span className="grid size-8 flex-none place-items-center rounded-md bg-muted text-muted-foreground">{icon}</span>
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <div className="flex min-w-0 flex-1 flex-col gap-1 max-sm:basis-[calc(100%-2.5rem)]">
               <div className="flex items-center gap-2">
                 <h2 className="text-[13px] font-semibold">{title}</h2>
-                {account ? <span className="truncate font-mono text-xs text-muted-foreground">{account}</span> : null}
+                {account ? <span className="min-w-0 font-mono text-xs text-muted-foreground [overflow-wrap:anywhere] sm:truncate">{account}</span> : null}
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
                 <Pill className={status.tone} hint={status.hint}>
@@ -61,12 +61,12 @@ export function ConnectionCard({ icon, title, account, status, chips, primary, m
                 {chips}
               </div>
             </div>
-            {primary}
+            {primary ? <div className="flex min-w-0 flex-wrap items-center gap-2 max-sm:mr-auto sm:gap-3 [&_button]:max-lg:min-h-9">{primary}</div> : null}
             {menu.length ? (
               <DropdownMenu>
                 <Hint label="Más acciones" side="top">
                   <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon-sm" aria-label={`Más acciones de ${title}`}>
+                    <Button variant="ghost" size="icon-sm" className="max-sm:ml-auto max-lg:size-9" aria-label={`Más acciones de ${title}`}>
                       <Ellipsis />
                     </Button>
                   </DropdownMenuTrigger>
@@ -87,7 +87,7 @@ export function ConnectionCard({ icon, title, account, status, chips, primary, m
               </DropdownMenu>
             ) : null}
           </header>
-          <div className="flex flex-col gap-3 px-4 py-3 text-[13px]">{children}</div>
+          <div className="flex min-w-0 flex-col gap-3 px-3 py-3 text-[13px] [overflow-wrap:anywhere] sm:px-4">{children}</div>
         </Card>
       </ContextMenuTrigger>
       <ContextMenuContent className="w-60">

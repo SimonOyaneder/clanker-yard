@@ -1,6 +1,5 @@
 import type { Breaker, Decision } from "@clanker/api"
 import { CornerDownLeft, Plug, Reply, Send, X } from "lucide-react"
-import { useState } from "react"
 import { Ago, Hint, Pill, Shortcut } from "@/components/common"
 import { type DecisionScope, KindPill, RunChip } from "@/components/inbox/decision-parts"
 import { nextRetry, RetryBreakerButton, useRetryBreaker } from "@/components/project/breaker-strip"
@@ -16,6 +15,8 @@ interface Props {
   /** "Responder…" está abierto: el texto libre en vez de las opciones. */
   responding: boolean
   onRespondingChange: (on: boolean) => void
+  response: string
+  onResponseChange: (text: string) => void
   /** Elegir una opción o mandar el texto libre: lo mismo para el core. */
   onResolve: (option: string) => void
   /** `null` si la decisión no sale de una corrida. */
@@ -29,7 +30,7 @@ interface Props {
 // La decisión a la vista: la pregunta, su contexto y las opciones numeradas con el atajo de cada una. Un gate o
 // un needs_human solo se contestan con sus opciones (son los outcomes del flujo); lo que no bloquea admite
 // además una respuesta en texto libre.
-export function DecisionItem({ decision, scope, responding, onRespondingChange, onResolve, onOpenRun, onGoConnections, breaker }: Props) {
+export function DecisionItem({ decision, scope, responding, onRespondingChange, response, onResponseChange, onResolve, onOpenRun, onGoConnections, breaker }: Props) {
   const now = useNow(breaker !== undefined)
   const { retrying, retry } = useRetryBreaker(breaker?.scope)
   const pending = decision.status === "pending"
@@ -46,16 +47,16 @@ export function DecisionItem({ decision, scope, responding, onRespondingChange, 
           <KindPill kind={decision.kind} />
           <RunChip decision={decision} scope={scope} onOpen={onOpenRun ?? undefined} />
           {scope.project ? (
-            <Pill className={tone.neutral} hint="El proyecto de la decisión.">
-              {scope.project.name}
+            <Pill className={`${tone.neutral} min-w-0 max-w-full`} hint="El proyecto de la decisión.">
+              <span className="truncate">{scope.project.name}</span>
             </Pill>
           ) : null}
           <Ago at={decision.createdAt} className="text-xs text-muted-foreground" />
         </div>
-        <h2 className="text-base font-semibold text-balance">{decision.title}</h2>
+        <h2 className="text-base font-semibold wrap-anywhere text-balance">{decision.title}</h2>
       </header>
 
-      {context ? <p className="text-[13px] leading-relaxed whitespace-pre-wrap text-muted-foreground">{context}</p> : null}
+      {context ? <p className="text-[13px] leading-relaxed wrap-anywhere whitespace-pre-wrap text-muted-foreground">{context}</p> : null}
 
       {resolvesItself ? (
         <div className="flex flex-col gap-2">
@@ -64,7 +65,7 @@ export function DecisionItem({ decision, scope, responding, onRespondingChange, 
               ? `Se cierra sola cuando la causa se va. Próximo reintento: ${nextRetry(breaker.nextProbeAt, now)}. Si ya la arreglaste, reinténtala ahora.`
               : "Esta alerta no se resuelve a mano: se cierra sola cuando la causa se va."}
           </p>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 max-lg:[&_button]:min-h-11">
             {breaker ? <RetryBreakerButton retrying={retrying} onRetry={retry} variant="default" /> : null}
             <Hint label="Ver el estado de las conexiones" keys="GC">
               <Button variant="secondary" onClick={onGoConnections}>
@@ -75,33 +76,35 @@ export function DecisionItem({ decision, scope, responding, onRespondingChange, 
         </div>
       ) : pending ? (
         responding ? (
-          <Respond onSend={onResolve} onCancel={() => onRespondingChange(false)} />
+          <Respond text={response} onChange={onResponseChange} onSend={onResolve} onCancel={() => onRespondingChange(false)} />
         ) : (
           <div className="flex flex-col gap-2">
             <div role="group" aria-label="Opciones" className="flex flex-wrap items-center gap-2">
               {options.slice(0, 9).map((option, i) => (
-                <Button key={option} variant={isDestructive(option) ? "outline" : i === 0 ? "default" : "secondary"} onClick={() => onResolve(option)}>
+                <Button key={option} variant={isDestructive(option) ? "outline" : i === 0 ? "default" : "secondary"} className="max-lg:h-auto max-lg:min-h-11 max-lg:w-full max-lg:justify-start max-lg:py-2 max-lg:text-left max-lg:wrap-anywhere max-lg:whitespace-normal" onClick={() => onResolve(option)}>
                   <Shortcut keys={String(i + 1)} className="opacity-70" />
                   {optionLabel(decision, option)}
                 </Button>
               ))}
               {canRespond ? (
                 <Hint label="Responder con texto libre" keys="R">
-                  <Button variant="ghost" onClick={() => onRespondingChange(true)}>
+                  <Button variant="ghost" className="max-lg:min-h-11" onClick={() => onRespondingChange(true)}>
                     <Reply /> Responder…
                   </Button>
                 </Hint>
               ) : null}
               {onOpenRun ? (
                 <Hint label="Abrir la corrida de esta decisión" keys="⏎">
-                  <Button variant="ghost" className="ml-auto" onClick={onOpenRun}>
+                  <Button variant="ghost" className="max-lg:min-h-11 lg:ml-auto" onClick={onOpenRun}>
                     Abrir corrida <CornerDownLeft />
                   </Button>
                 </Hint>
               ) : null}
             </div>
             {isBlocking(decision) ? (
-              <p className="text-xs text-muted-foreground">Elegir una opción devuelve la corrida a la cola de su carril. Tienes unos segundos para deshacerlo con Z.</p>
+              <p className="text-xs text-muted-foreground">
+                Elegir una opción devuelve la corrida a la cola de su carril. Tienes unos segundos para deshacerlo<span className="hidden lg:inline"> con Z</span>.
+              </p>
             ) : null}
           </div>
         )
@@ -116,7 +119,7 @@ function Resolved({ decision }: { decision: Decision }) {
   const answer = resolutionText(decision)
   return (
     <section aria-label="Resolución" className="flex flex-col gap-1.5 rounded-lg border bg-card px-3 py-2.5 text-[13px]">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Pill className={tone.neutral} hint={RESOLVED_HINT[decision.status]}>
           {RESOLVED_LABEL[decision.status]}
         </Pill>
@@ -127,13 +130,12 @@ function Resolved({ decision }: { decision: Decision }) {
         ) : null}
         {decision.resolvedBy ? <span className="text-xs text-muted-foreground">por {decision.resolvedBy}</span> : null}
       </div>
-      {answer ? <p>{answer}</p> : null}
+      {answer ? <p className="wrap-anywhere">{answer}</p> : null}
     </section>
   )
 }
 
-function Respond({ onSend, onCancel }: { onSend: (text: string) => void; onCancel: () => void }) {
-  const [text, setText] = useState("")
+function Respond({ text, onChange, onSend, onCancel }: { text: string; onChange: (text: string) => void; onSend: (text: string) => void; onCancel: () => void }) {
   const send = () => text.trim() && onSend(text.trim())
   return (
     <div className="flex flex-col gap-2">
@@ -142,7 +144,7 @@ function Respond({ onSend, onCancel }: { onSend: (text: string) => void; onCance
         aria-label="Tu respuesta"
         placeholder="Escribe tu respuesta…"
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
             e.preventDefault()
@@ -155,7 +157,7 @@ function Respond({ onSend, onCancel }: { onSend: (text: string) => void; onCance
         }}
         className="min-h-24"
       />
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 max-lg:[&_button]:min-h-11">
         <Button onClick={send} disabled={!text.trim()}>
           <Send /> Enviar respuesta
           <Shortcut keys="⌘⏎" className="opacity-70" />

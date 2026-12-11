@@ -80,10 +80,10 @@ export function NewLearningDialog({ open, onOpenChange, projects, learnings, onC
           <DialogTitle>Nuevo learning</DialogTitle>
           <DialogDescription>Una línea que un agente futuro necesita saber. Queda aprobado y entra a los briefs desde la próxima corrida.</DialogDescription>
         </DialogHeader>
-        <div className="flex flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="new-learning-scope">Alcance</Label>
-            <select id="new-learning-scope" value={scope} onChange={(e) => setScope(e.target.value)} className="h-9 rounded-md border bg-transparent px-2 text-sm">
+            <select id="new-learning-scope" value={scope} onChange={(e) => setScope(e.target.value)} className="h-9 min-w-0 rounded-md border bg-transparent px-2 text-sm max-lg:h-11 max-lg:text-base">
               <option value="">Elige un proyecto o un repo</option>
               <optgroup label="Proyectos">
                 {projects.map((p) => (
@@ -101,12 +101,12 @@ export function NewLearningDialog({ open, onOpenChange, projects, learnings, onC
               </optgroup>
             </select>
           </div>
-          <fieldset className="flex flex-col gap-1.5">
+          <fieldset className="flex min-w-0 flex-col gap-1.5">
             <legend className="text-sm font-medium">Roles</legend>
             <p className="text-xs text-muted-foreground">{roles.length === 0 ? "Sin marcar: vale para todos los roles." : "Solo estos roles lo reciben."}</p>
             <div className="flex flex-wrap gap-x-4 gap-y-1.5">
               {slugs.map((slug) => (
-                <label key={slug} className="flex items-center gap-1.5 text-[13px]">
+                <label key={slug} className="flex min-w-0 items-center gap-1.5 text-[13px] wrap-anywhere max-lg:min-h-11">
                   <Checkbox checked={roles.includes(slug)} onCheckedChange={(on) => setRoles(on ? [...roles, slug] : roles.filter((r) => r !== slug))} aria-label={slug} />
                   {slug}
                 </label>
@@ -115,15 +115,15 @@ export function NewLearningDialog({ open, onOpenChange, projects, learnings, onC
           </fieldset>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="new-learning-text">Texto</Label>
-            <Input id="new-learning-text" value={text} onChange={(e) => setText(e.target.value)} placeholder="Corre `srb tc` con `doppler run --config dev`" />
+            <Input id="new-learning-text" value={text} onChange={(e) => setText(e.target.value)} placeholder="Corre `srb tc` con `doppler run --config dev`" className="max-lg:h-11 max-lg:text-base" />
           </div>
           {error ? (
-            <p role="alert" className="text-sm text-destructive">
+            <p role="alert" className="text-sm wrap-anywhere text-destructive">
               {error}
             </p>
           ) : null}
         </div>
-        <DialogFooter>
+        <DialogFooter className="max-lg:[&_button]:min-h-11">
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Cancelar
           </Button>

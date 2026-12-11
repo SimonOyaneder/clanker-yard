@@ -31,7 +31,7 @@ export function ReviewInbox({ inbox, error, reload }: { inbox?: Awaited<ReturnTy
   const actions = useAppActions()
   const open = (row: ReviewInboxRow) => actions.openExternal(row.review === "draft" ? `${row.url}/files` : row.url)
   return <div className="mx-auto max-w-6xl space-y-5 p-4 md:p-6">
-    <header className="flex items-start justify-between gap-4">
+    <header className="flex flex-wrap items-start justify-between gap-4">
       <div><h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight"><Inbox className="size-5 text-muted-foreground" />Mis reviews</h1>
         <p className="mt-1 text-sm text-muted-foreground">PRs abiertos en los que te pidieron revisar.</p>
         {inbox?.checkedAt && <p className="mt-1 text-xs text-muted-foreground">Última sincronización: {absolute(inbox.checkedAt)} · En segundo plano</p>}</div>
@@ -61,7 +61,7 @@ export function ReviewInbox({ inbox, error, reload }: { inbox?: Awaited<ReturnTy
               return <li key={`${row.account}:${row.url}`}>
               <ContextMenu><ContextMenuTrigger asChild>
                 <div className={`group flex w-full flex-wrap items-center gap-2 px-4 py-3 text-left hover:bg-accent/60 md:grid ${columns}`}>
-                  <button onClick={() => open(row)} className="min-w-0 basis-full text-left hover:underline"><span className="block text-sm font-medium">{row.title} <ExternalLink className="inline size-3 text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" /></span>
+                  <button onClick={() => open(row)} className="min-w-0 basis-full text-left wrap-anywhere hover:underline"><span className="block text-sm font-medium">{row.title} <ExternalLink className="inline size-3 text-muted-foreground [@media(hover:hover)]:lg:opacity-0 group-hover:opacity-100 focus-visible:opacity-100" /></span>
                     <span className="block text-xs text-muted-foreground">{row.repo}<span className="ml-1 font-mono">#{row.number}</span> · {row.account}</span></button>
                   <span><Pill className={row.isDraft ? tone.neutral : tone.green} hint={row.isDraft ? "El autor aún no marcó el PR como listo." : "El PR está abierto y listo para revisión."}><PrIcon className="size-3" />{row.isDraft ? "Draft" : "Abierto"}</Pill></span>
                   <span><Pill className={look.color} hint={look.hint}><look.icon className="size-3" />{look.label}</Pill></span>
@@ -99,5 +99,9 @@ function ReviewRun({ id }: { id: RunId }) {
   const [stepTab, setStepTab] = useState<StepTab>("transcript")
   if (query.error) return <div role="alert">{query.error} <Button onClick={query.reload}>Reintentar</Button></div>
   if (!query.data) return <p role="status">Cargando corrida…</p>
-  return <RunView run={query.data} issue={undefined} tab={tab} onTabChange={setTab} node={node} onNodeChange={setNode} stepTab={stepTab} onStepTab={setStepTab} />
+  return (
+    <div className={node ? "max-lg:h-[60dvh]" : undefined}>
+      <RunView run={query.data} issue={undefined} tab={tab} onTabChange={setTab} node={node} onNodeChange={setNode} stepTab={stepTab} onStepTab={setStepTab} />
+    </div>
+  )
 }

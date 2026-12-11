@@ -53,7 +53,7 @@ export function ProjectSummaryTab({ project, controls, onOpenOperation }: TabPro
   // Las issues solo le ponen título a las filas de rondas por issue: sin ellas se muestra el id.
   const issues = useLiveQuery(`summary-issues:${project.id}`, () => appData.issues(project.id), { on: ["issue.*"] })
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex min-w-0 flex-col gap-5">
       <SummaryToolbar controls={controls} />
       {query.data ? (
         <SummaryView metrics={query.data} issues={issues.data ?? []} controls={controls} onOpenOperation={onOpenOperation} />
@@ -73,12 +73,12 @@ function SummaryToolbar({ controls }: { controls: SummaryControls }) {
   const { range, origin } = controls
   return (
     <div role="toolbar" aria-label="Filtros del resumen" className="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <div className="flex items-center gap-2">
+      <div className="flex w-full min-w-0 flex-wrap items-center gap-2 lg:w-auto">
         <Hint label="Cuenta las corridas por el día en que cerraron" keys="F">
           <span className="text-xs text-muted-foreground">Rango</span>
         </Hint>
         <Select value={range.preset} onValueChange={(v) => controls.setPreset(v as RangePreset)}>
-          <SelectTrigger size="sm" aria-label="Rango de fechas" className="w-44 text-[13px]">
+          <SelectTrigger size="sm" aria-label="Rango de fechas" className="w-44 text-[13px] max-lg:min-h-10">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -90,25 +90,25 @@ function SummaryToolbar({ controls }: { controls: SummaryControls }) {
           </SelectContent>
         </Select>
         {range.preset === "custom" ? (
-          <>
-            <Input type="date" aria-label="Desde" value={range.from} max={range.to || undefined} onChange={(e) => controls.setRange({ ...range, from: e.target.value })} className="h-8 w-36 text-[13px]" />
+          <div className="grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 lg:w-auto">
+            <Input type="date" aria-label="Desde" value={range.from} max={range.to || undefined} onChange={(e) => controls.setRange({ ...range, from: e.target.value })} className="h-10 px-1.5 text-base lg:h-8 lg:w-36 lg:px-3 lg:text-[13px]" />
             <span className="text-xs text-muted-foreground">a</span>
-            <Input type="date" aria-label="Hasta" value={range.to} min={range.from || undefined} onChange={(e) => controls.setRange({ ...range, to: e.target.value })} className="h-8 w-36 text-[13px]" />
-          </>
+            <Input type="date" aria-label="Hasta" value={range.to} min={range.from || undefined} onChange={(e) => controls.setRange({ ...range, to: e.target.value })} className="h-10 px-1.5 text-base lg:h-8 lg:w-36 lg:px-3 lg:text-[13px]" />
+          </div>
         ) : null}
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex w-full flex-wrap items-center gap-2 lg:w-auto">
         <span className="text-xs text-muted-foreground">Origen</span>
         <ToggleGroup type="single" variant="outline" size="sm" value={origin} onValueChange={(v) => v && controls.setOrigin(v as Origin)} aria-label="Origen de las corridas">
           {ORIGINS.map((o) => (
             <Hint key={o} label={ORIGIN_HINTS[o]}>
-              <ToggleGroupItem value={o} className="h-8 px-3 text-[13px]">
+              <ToggleGroupItem value={o} className="h-10 px-3 text-[13px] lg:h-8">
                 {ORIGIN_LABELS[o]}
               </ToggleGroupItem>
             </Hint>
           ))}
         </ToggleGroup>
-        <Shortcut keys="O" />
+        <Shortcut keys="O" className="max-lg:hidden" />
       </div>
     </div>
   )
@@ -160,7 +160,7 @@ export function SummaryView({ metrics, issues, controls, onOpenOperation }: View
     <div className="flex flex-col gap-5">
       <StatBar items={summaryTiles(summary)} />
 
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(420px,1fr))] gap-4">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[repeat(auto-fit,minmax(min(100%,420px),1fr))]">
         <ChartCard
           title="Gasto por día"
           aside="el día en que cerró cada corrida"
@@ -204,12 +204,12 @@ export function SummaryView({ metrics, issues, controls, onOpenOperation }: View
 // Cuántas vueltas dio cada contador del flujo: lo que tardan en converger los reviews, el bot y el CI.
 function RoundsCard({ summary }: { summary: ProjectMetrics["summary"] }) {
   return (
-    <section aria-label="Rondas por corrida" className="flex min-w-0 flex-col gap-3 rounded-lg border bg-card p-4">
+    <section aria-label="Rondas por corrida" className="flex min-w-0 flex-col gap-3 rounded-lg border bg-card p-4 max-lg:[&>div:first-child]:flex-wrap max-lg:[&>div:first-child]:gap-1">
       <SectionTitle aside="promedio por corrida raíz">Rondas por corrida</SectionTitle>
       {summary.rounds.length === 0 ? (
         <p className="text-[13px] text-muted-foreground">Ninguna corrida dio rondas en este rango: los contadores del flujo (reviews, bot, CI) no subieron.</p>
       ) : (
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-[13px]">
+        <dl className="grid grid-cols-2 gap-x-3 gap-y-3 text-[13px] wrap-anywhere lg:gap-x-6">
           {summary.rounds.map((r) => (
             <div key={r.counter} className="flex flex-col gap-0.5">
               <dt className="text-xs text-muted-foreground">{r.counter}</dt>
@@ -232,12 +232,12 @@ function IssueRounds({ metrics, issues }: { metrics: ProjectMetrics; issues: Cac
   const shown = all ? rows : rows.slice(0, ROUND_ROWS)
   const max = Math.max(...rows.map((r) => r.totalRounds), 1)
   return (
-    <section aria-label="Rondas por issue" className="flex min-w-0 flex-col gap-3 rounded-lg border bg-card p-4">
+    <section aria-label="Rondas por issue" className="flex min-w-0 flex-col gap-3 rounded-lg border bg-card p-4 max-lg:[&>div:first-child]:flex-wrap max-lg:[&>div:first-child]:gap-1">
       <SectionTitle
         count={rows.length}
         aside={
           rows.length > ROUND_ROWS ? (
-            <Button size="xs" variant="ghost" onClick={() => setAll(!all)}>
+            <Button size="xs" variant="ghost" className="max-lg:min-h-10" onClick={() => setAll(!all)}>
               {all ? `Ver las ${ROUND_ROWS} con más vueltas` : `Ver las ${rows.length}`}
             </Button>
           ) : undefined

@@ -54,7 +54,7 @@ export function ExportToRepoDialog({ def, kind, onClose }: Props) {
           <DialogDescription asChild>
             <div className="flex flex-col gap-2">
               <ClankerDirNote />
-              <p className="text-[13px] text-pretty">
+              <p className="text-[13px] text-pretty wrap-anywhere">
                 Abre un PR en draft con <span className="font-mono text-xs">{path}</span> ({nameOf(def)}). Cuando lo mergees, quien registre el repo recibe este {KIND_LABEL[kind].singular} como suyo.
               </p>
             </div>
@@ -78,7 +78,7 @@ export function ExportToRepoDialog({ def, kind, onClose }: Props) {
           </div>
         )}
         {error ? (
-          <p role="alert" className="text-[13px] text-destructive">
+          <p role="alert" className="text-[13px] text-destructive wrap-anywhere">
             {error}
           </p>
         ) : null}

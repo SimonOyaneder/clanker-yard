@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { toast, Toaster } from "sonner"
 import { type AppData, AppDataProvider, useAppData } from "@/app-data"
 import { AppSidebar } from "@/components/app-sidebar"
+import { MobileNavigation } from "@/components/mobile-navigation"
 import { CommandPalette } from "@/components/command-palette"
 import { Shortcut } from "@/components/common"
 import { ConnectionsView } from "@/components/connections/connections-view"
@@ -29,7 +30,7 @@ import { ShortcutsDialog } from "@/components/shortcuts-dialog"
 import { ConnectionDialog } from "@/components/connection/connection-dialog"
 import { StatusBanner } from "@/components/status-banner"
 import { Button } from "@/components/ui/button"
-import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
+import { SidebarInset, SidebarProvider, SidebarTrigger, useSidebar } from "@/components/ui/sidebar"
 import { Skeleton } from "@/components/ui/skeleton"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { useClaudePlan } from "@/hooks/use-claude-plan"
@@ -84,6 +85,11 @@ const NO_REPOS: readonly Repo[] = []
 // La UI no sabe de dónde vienen los datos ni quién la aloja: `appData` y `host` se los da quien la monta.
 export function App({ appData, host }: { appData: AppData; host: Host }) {
   useEffect(followSystemTheme, [])
+  const [sidebarOpen, setSidebarOpenState] = useState(() => readPref("sidebar", true))
+  const setSidebarOpen = useCallback((open: boolean) => {
+    setSidebarOpenState(open)
+    writePref("sidebar", open)
+  }, [])
 
   return (
     <AppDataProvider value={appData}>
@@ -91,9 +97,11 @@ export function App({ appData, host }: { appData: AppData; host: Host }) {
         <LiveProvider>
           <TooltipProvider delayDuration={400} skipDelayDuration={150}>
             <RunCommandsProvider>
-              <Shell />
+              <SidebarProvider open={sidebarOpen} onOpenChange={setSidebarOpen} className="h-full min-h-0">
+                <Shell />
+              </SidebarProvider>
             </RunCommandsProvider>
-            <Toaster theme="system" position="bottom-right" closeButton toastOptions={{ className: "!text-[13px]" }} />
+            <Toaster theme="system" position="bottom-right" mobileOffset={{ bottom: "calc(4.5rem + env(safe-area-inset-bottom))", left: 16, right: 16, top: 16 }} closeButton toastOptions={{ className: "!text-[13px]" }} />
           </TooltipProvider>
         </LiveProvider>
       </HostProvider>
@@ -104,6 +112,7 @@ export function App({ appData, host }: { appData: AppData; host: Host }) {
 function Shell() {
   const appData = useAppData()
   const host = useHost()
+  const { isMobile, open: sidebarOpen, toggleSidebar } = useSidebar()
   const live = useLive()
   const core = useCoreState(host.core)
   // Con el core caído lo que se ve es lo último que llegó: se atenúa y no se opera sobre eso.
@@ -155,7 +164,6 @@ function Shell() {
   const [stepTab, setStepTab] = useState<StepTab>("transcript")
   const stepNode = runId && stepSel?.runId === runId ? stepSel.node : null
   const setStepNode = useCallback((node: string | null) => setStepSel(node && runId ? { runId, node } : null), [runId])
-  const [sidebarOpen, setSidebarOpenState] = useState(() => readPref("sidebar", true))
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [newProjectOpen, setNewProjectOpen] = useState(false)
   const [sendToInboxOpen, setSendToInboxOpen] = useState(false)
@@ -216,10 +224,6 @@ function Shell() {
   const setRunTab = useCallback((tab: RunTab) => {
     setRunTabState(tab)
     writePref("runTab", tab)
-  }, [])
-  const setSidebarOpen = useCallback((open: boolean) => {
-    setSidebarOpenState(open)
-    writePref("sidebar", open)
   }, [])
 
   // Historial como el de un navegador: ⌘[ / ⌘], ⌘← / ⌘→ y los botones de pulgar del mouse.
@@ -313,7 +317,7 @@ function Shell() {
       openPalette: () => setPaletteOpen(true),
       openShortcuts: () => setShortcutsOpen(true),
       openConnection: host.connection ? () => setConnectionOpen(true) : null,
-      toggleSidebar: () => setSidebarOpen(!sidebarOpen),
+      toggleSidebar,
       selectProject,
       openIssue: (issue) => {
         const owner = projects.find((p) => p.id === issue.projectId)
@@ -348,7 +352,7 @@ function Shell() {
       openExternal: host.openExternal,
       refresh,
     }),
-    [projects, selectProject, openRun, go, goInbox, host, refresh, goConnections, connectLinear, probeClaude, probeCodex, disconnectCodex, openDecision, setSidebarOpen, sidebarOpen, projectActions],
+    [projects, selectProject, openRun, go, goInbox, host, refresh, goConnections, connectLinear, probeClaude, probeCodex, disconnectCodex, openDecision, toggleSidebar, projectActions],
   )
 
   useHostBridge({
@@ -359,7 +363,7 @@ function Shell() {
       else if (action === "refresh") {
         refresh()
         toast("Actualizado", { duration: 1200 })
-      } else if (action === "toggle-sidebar") setSidebarOpen(!sidebarOpen)
+      } else if (action === "toggle-sidebar") toggleSidebar()
       else if (action === "back") goBack()
       else if (action === "forward") goForward()
       else if (action === "shortcuts") setShortcutsOpen(true)
@@ -415,11 +419,11 @@ function Shell() {
   const runIssueId = openRunDetail?.subject.type === "issue" ? openRunDetail.subject.id : runPr?.issueId
   const openRunIssue = detail?.issues.find((i) => i.id === runIssueId)
   const currentIssue = detail?.issues.find((i) => i.id === issueId)
+  const fullStep = isMobile && !!(runId && stepNode && openRunDetail)
 
   return (
     <AppActionsContext.Provider value={actions}>
       <PrCommandsProvider prs={openPrs} projects={projects} onOpenRun={actions.openRun} onOpenPr={openPr}>
-      <SidebarProvider open={sidebarOpen} onOpenChange={setSidebarOpen} className="h-full min-h-0">
         <AppSidebar
           projects={projects}
           liveRuns={liveRunsQuery.data ?? []}
@@ -437,25 +441,25 @@ function Shell() {
           error={projectsQuery.error}
           core={core}
         />
-        <SidebarInset className="min-h-0 overflow-hidden">
+        <SidebarInset className="min-h-0 min-w-0 overflow-hidden">
           {host.core && core && core.status !== "live" ? <StatusBanner core={host.core} state={core} onConnection={host.connection ? () => setConnectionOpen(true) : undefined} /> : null}
-          <header className={cn("drag flex h-11 flex-none items-center gap-2 border-b pr-3", sidebarOpen ? "pl-3" : "pl-[84px]")}>
+          <header className={cn("drag flex h-13 flex-none items-center gap-2 border-b px-3 lg:h-11", !sidebarOpen && "lg:pl-[84px]")}>
             <Hint label={sidebarOpen ? "Ocultar barra lateral" : "Mostrar barra lateral"} keys="⌘B" side="bottom">
-              <SidebarTrigger className="size-7 text-muted-foreground" />
+              <SidebarTrigger className="hidden size-7 text-muted-foreground lg:inline-flex" />
             </Hint>
-            <div className="flex items-center" role="group" aria-label="Historial">
+            <div className={cn("items-center lg:flex", canGoBack ? "flex" : "hidden")} role="group" aria-label="Historial">
               <Hint label="Atrás" keys="⌘←" side="bottom">
-                <Button size="icon-xs" variant="ghost" aria-label="Atrás" disabled={!canGoBack} onClick={goBack}><ChevronLeft /></Button>
+                <Button size="icon-xs" variant="ghost" className="max-lg:size-11 max-lg:disabled:hidden" aria-label="Atrás" disabled={!canGoBack} onClick={goBack}><ChevronLeft /></Button>
               </Hint>
               <Hint label="Adelante" keys="⌘→" side="bottom">
-                <Button size="icon-xs" variant="ghost" aria-label="Adelante" disabled={!canGoForward} onClick={goForward}><ChevronRight /></Button>
+                <Button size="icon-xs" variant="ghost" className="hidden lg:inline-flex" aria-label="Adelante" disabled={!canGoForward} onClick={goForward}><ChevronRight /></Button>
               </Hint>
             </div>
             <nav aria-label="Ubicación" className="flex min-w-0 flex-1 items-center gap-1 text-[13px]">
               {module === "inbox" ? (
                 inbox.current && decisionId ? (
                   <>
-                    <button type="button" onClick={goInbox} className="truncate rounded px-1.5 py-0.5 text-muted-foreground hover:bg-accent hover:text-foreground">
+                    <button type="button" onClick={goInbox} className="truncate rounded px-1.5 py-0.5 text-muted-foreground hover:bg-accent hover:text-foreground max-lg:min-h-11">
                       Bandeja
                     </button>
                     <ChevronRight className="size-3.5 flex-none text-muted-foreground" />
@@ -469,11 +473,11 @@ function Shell() {
               ) : module === "prs" ? (
                 viewedPr ? (
                   <>
-                    <button type="button" onClick={closePr} className="truncate rounded px-1.5 py-0.5 text-muted-foreground hover:bg-accent hover:text-foreground">
+                    <button type="button" onClick={closePr} className="truncate rounded px-1.5 py-0.5 text-muted-foreground hover:bg-accent hover:text-foreground max-lg:min-h-11">
                       Stacks de PR
                     </button>
                     <ChevronRight className="size-3.5 flex-none text-muted-foreground" />
-                    <span className="flex-none font-mono text-xs text-muted-foreground">{keyOf(viewedPr)}</span>
+                    <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">{keyOf(viewedPr)}</span>
                   </>
                 ) : (
                   <span className="truncate px-1.5 font-medium">Stacks de PR</span>
@@ -489,13 +493,13 @@ function Shell() {
               ) : project ? (
                 runId || issueId ? (
                   <>
-                    <button type="button" onClick={() => selectProject(project.slug)} className="truncate rounded px-1.5 py-0.5 text-muted-foreground hover:bg-accent hover:text-foreground">
+                    <button type="button" onClick={() => selectProject(project.slug)} className="truncate rounded px-1.5 py-0.5 text-muted-foreground hover:bg-accent hover:text-foreground max-lg:min-h-11">
                       {project.name}
                     </button>
                     <ChevronRight className="size-3.5 flex-none text-muted-foreground" />
                     {runId && openRunIssue ? (
                       <>
-                        <Button size="xs" variant="ghost" onClick={() => actions.openIssue(openRunIssue)}>{issueKey(openRunIssue)}</Button>
+                        <Button size="xs" variant="ghost" className="max-lg:h-11" onClick={() => actions.openIssue(openRunIssue)}>{issueKey(openRunIssue)}</Button>
                         <ChevronRight className="size-3.5 flex-none text-muted-foreground" />
                       </>
                     ) : null}
@@ -509,18 +513,19 @@ function Shell() {
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
-              className="flex h-7 w-56 items-center gap-2 rounded-md border bg-background px-2 text-xs text-muted-foreground hover:bg-accent"
+              aria-label="Buscar o ejecutar…"
+              className="flex size-11 shrink-0 items-center justify-center gap-2 rounded-md bg-background text-xs text-muted-foreground hover:bg-accent lg:h-7 lg:w-56 lg:border lg:px-2"
             >
-              <Search className="size-3.5" />
-              <span className="flex-1 text-left">Buscar o ejecutar…</span>
-              <Shortcut keys="⌘K" />
+              <Search className="size-5 lg:size-3.5" />
+              <span className="hidden flex-1 text-left lg:block">Buscar o ejecutar…</span>
+              <span className="hidden lg:block"><Shortcut keys="⌘K" /></span>
             </button>
           </header>
 
           {module === "inbox" ? (
             <main className={cn("min-h-0 flex-1 overflow-hidden transition-opacity", stale && "pointer-events-none opacity-50")}>
               <QueryGate query={decisionsQuery} pad>
-                {() => <InboxView inbox={inbox} decisions={decisions} projects={projects} onSelect={selectDecision} onResolve={resolveDecision} />}
+                {() => <InboxView inbox={inbox} decisionId={decisionId} decisions={decisions} projects={projects} onSelect={selectDecision} onOpen={openDecision} onBack={goInbox} onResolve={resolveDecision} />}
               </QueryGate>
             </main>
           ) : module === "learnings" ? (
@@ -541,21 +546,21 @@ function Shell() {
             </main>
           ) : module === "settings" ? (
             <main className={cn("min-h-0 flex-1 overflow-y-auto transition-opacity", stale && "pointer-events-none opacity-50")}>
-              <div className="px-6 pt-5 pb-10">
+              <div className="px-4 pt-4 pb-8 sm:px-6 sm:pt-5 sm:pb-10">
                 <AppSettingsView />
               </div>
             </main>
           ) : module === "connections" ? (
             <main className={cn("min-h-0 flex-1 overflow-y-auto transition-opacity", stale && "pointer-events-none opacity-50")}>
-              <div className="px-6 pt-5 pb-10">
+              <div className="px-4 pt-4 pb-8 sm:px-6 sm:pt-5 sm:pb-10">
                 <QueryGate query={connectionsQuery}>
                   {() => <ConnectionsView connections={connections} projects={projects} plan={claudePlan} codexPlan={codexPlan} codexDisconnect={codexDisconnect} onCodexDisconnectChange={setCodexDisconnect} linearLogin={linearLogin} onChanged={connectionsQuery.reload} />}
                 </QueryGate>
               </div>
             </main>
           ) : (
-            <main className={cn("min-h-0 flex-1 overflow-y-auto transition-opacity", stale && "pointer-events-none opacity-50")}>
-              <div className="px-6 pt-5 pb-10">
+            <main key={runId ?? issueId ?? `${project?.slug ?? ""}:${tab}`} className={cn("min-h-0 flex-1 overscroll-contain transition-opacity", fullStep ? "overflow-hidden" : "overflow-y-auto", stale && "pointer-events-none opacity-50")}>
+              <div className={fullStep ? "h-full p-2" : "px-4 pt-4 pb-8 sm:px-6 sm:pt-5 sm:pb-10"}>
                 {!projectsQuery.data ? (
                   <QueryGate query={projectsQuery}>{() => null}</QueryGate>
                 ) : !project ? (
@@ -582,9 +587,13 @@ function Shell() {
               </div>
             </main>
           )}
+          <MobileNavigation
+            module={module}
+            inboxBadge={inboxBadge}
+            pendingReviews={pendingReviews}
+            onProjects={() => project ? selectProject(project.slug) : actions.goModule("projects")}
+          />
         </SidebarInset>
-      </SidebarProvider>
-
       <CommandPalette
         open={paletteOpen}
         onOpenChange={setPaletteOpen}
@@ -691,13 +700,13 @@ function RunPane({
 function QueryGate<T>({ query, pad = false, children }: { query: { data: T | undefined; error: string | null; reload: () => void }; pad?: boolean; children: (data: NonNullable<T>) => React.ReactNode }) {
   if (query.data !== undefined && query.data !== null) return <>{children(query.data)}</>
   const pending = query.error ? <Problem message={query.error} onRetry={query.reload} /> : <Loading />
-  return pad ? <div className="px-6 pt-5">{pending}</div> : pending
+  return pad ? <div className="px-4 pt-4 sm:px-6 sm:pt-5">{pending}</div> : pending
 }
 
 function Loading() {
   return (
     <div className="flex flex-col gap-4">
-      <Skeleton className="h-8 w-72" />
+      <Skeleton className="h-8 w-72 max-w-full" />
       <Skeleton className="h-16 w-full" />
       <Skeleton className="h-80 w-full" />
     </div>

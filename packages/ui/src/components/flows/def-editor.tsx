@@ -111,25 +111,25 @@ export function DefEditor({ def, kind, onSaved, onCancel }: Props) {
   // Un flujo se edita enfocado: el canvas toma todo el alto y los botones van arriba, siempre a la vista.
   const focused = kind === "flow"
   const actions = (
-    <div className="flex flex-none items-center gap-2">
+    <div className="flex flex-none flex-wrap items-center gap-2 [&_button]:max-lg:min-h-9">
       <Button size="sm" disabled={issues.length > 0 || checking || !dry || unchanged || saving} onClick={() => setReview(true)}>
         Guardar…
       </Button>
       <Button size="sm" variant="secondary" onClick={onCancel}>
         Cancelar
       </Button>
-      <span role="status" className="text-xs text-muted-foreground">
+      <span role="status" className="flex items-center text-xs text-muted-foreground">
         {status}
       </span>
     </div>
   )
-  const note = <p className={cn("text-[13px] text-muted-foreground", focused && "min-w-0 flex-1 truncate")} title="Las corridas en curso siguen con la versión con que empezaron: lo que guardes vale para las corridas nuevas.">Las corridas en curso siguen con la versión con que empezaron: lo que guardes vale para las corridas nuevas.</p>
+  const note = <p className={cn("text-[13px] text-muted-foreground", focused && "basis-full lg:min-w-0 lg:flex-1 lg:truncate")} title="Las corridas en curso siguen con la versión con que empezaron: lo que guardes vale para las corridas nuevas.">Las corridas en curso siguen con la versión con que empezaron: lo que guardes vale para las corridas nuevas.</p>
 
   return (
-    <div className={cn("flex flex-col gap-3", focused && "h-full min-h-0 gap-2 p-3", fullscreen && "fixed inset-0 z-50 h-auto bg-background")}>
+    <div className={cn("flex min-w-0 flex-col gap-3", focused && "h-full min-h-0 gap-2 p-3 max-lg:overflow-y-auto", fullscreen && "fixed inset-0 z-50 h-auto bg-background")}>
       {focused ? (
         <div className="flex flex-none flex-wrap items-center gap-x-3 gap-y-2">
-          <span className="font-mono text-xs">{def.slug}</span>
+          <span className="min-w-0 font-mono text-xs [overflow-wrap:anywhere]">{def.slug}</span>
           <Tabs value={mode} onValueChange={(m) => setMode(m as typeof mode)}>
             <TabsList>
               <TabsTrigger value="canvas">Canvas</TabsTrigger>
@@ -138,14 +138,14 @@ export function DefEditor({ def, kind, onSaved, onCancel }: Props) {
           </Tabs>
           {note}
           {actions}
-          <Button size="sm" variant="secondary" aria-pressed={fullscreen} onClick={() => setFullscreen(!fullscreen)}>
+          <Button size="sm" variant="secondary" className="max-lg:min-h-9" aria-pressed={fullscreen} onClick={() => setFullscreen(!fullscreen)}>
             {fullscreen ? <Minimize2 /> : <Maximize2 />} {fullscreen ? "Salir de pantalla completa" : "Pantalla completa"}
           </Button>
         </div>
       ) : (
         note
       )}
-      <div className={cn(focused && "min-h-0 flex-1")}>
+      <div className={cn(focused && "min-h-0 flex-1", focused && mode === "canvas" && "max-lg:flex-none", focused && mode === "json" && "min-h-64 lg:min-h-0")}>
         {mode === "canvas" && flow ? (
           <FlowCanvasEditor defId={def.id} flow={flow} onChange={(next) => setText(JSON.stringify(next, null, 2))} errors={dry?.errors ?? []} warnings={dry?.warnings ?? []} />
         ) : mode === "canvas" ? (

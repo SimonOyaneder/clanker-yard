@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils"
 const Field = ({ label, children }: { label: string; children: React.ReactNode }) => (
   <div className="flex items-baseline gap-3">
     <dt className="w-16 flex-none text-xs text-muted-foreground">{label}</dt>
-    <dd className="min-w-0 flex-1 truncate">{children}</dd>
+    <dd className="min-w-0 flex-1 wrap-anywhere lg:truncate">{children}</dd>
   </div>
 )
 
@@ -43,7 +43,7 @@ export function BriefSection({ detail, session, step }: { detail: StepDetail; se
             {session.effort ? ` · effort ${session.effort}` : ""}
           </Field>
           <Field label="Sesión">
-            <button type="button" className="inline-flex items-center gap-1.5 font-mono text-[12.5px] hover:underline" onClick={() => copy(session.sessionRef, "el sessionId")}>
+            <button type="button" className="inline-flex max-w-full items-center gap-1.5 text-left font-mono text-[12.5px] wrap-anywhere hover:underline" onClick={() => copy(session.sessionRef, "el sessionId")}>
               {session.sessionRef} <Copy className="size-3 text-muted-foreground" />
             </button>
           </Field>
@@ -138,7 +138,7 @@ export function ArtifactsSection({ detail }: { detail: StepDetail }) {
           <Collapsible>
             <CollapsibleTrigger className="group flex min-h-9 w-full items-center gap-2 px-4 py-1.5 text-left hover:bg-muted/50">
               <ChevronRight className="size-3.5 flex-none text-muted-foreground transition-transform group-data-[state=open]:rotate-90" />
-              <span className="min-w-0 flex-1 truncate font-mono text-[12.5px]">{a.name}</span>
+              <span className="min-w-0 flex-1 font-mono text-[12.5px] wrap-anywhere lg:truncate">{a.name}</span>
               <Pill className={tone.neutral} hint="Qué guarda este artefacto: el brief que recibió, el reporte o un extracto de log.">
                 {a.kind}
               </Pill>
@@ -183,7 +183,7 @@ export function AttemptsSection({ step, sessions, picked, onPick }: { step: Step
         return (
           <li key={s.id} className="border-b last:border-b-0">
             <Button variant="ghost" className={cn("h-auto w-full flex-col items-stretch gap-1 rounded-none px-4 py-2.5 text-left font-normal", s.id === picked && "bg-muted/60")} onClick={() => onPick(s.id)}>
-              <span className="flex items-center gap-2">
+              <span className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
                 <span className="text-[13px] font-medium">Intento {i + 1}</span>
                 <Pill className={look.tone} hint={look.hint}>
                   {look.label}

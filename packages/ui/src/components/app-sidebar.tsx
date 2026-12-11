@@ -19,6 +19,7 @@ import {
   SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
+  useSidebar,
 } from "@/components/ui/sidebar"
 import { type Module, useAppActions } from "@/lib/app-context"
 import { copy } from "@/lib/clipboard"
@@ -62,6 +63,7 @@ function badge(live: Run[]): { text: string; className: string; title: string } 
 
 function ProjectItem({ project, live, index, active }: { project: ClankerProject; live: Run[]; index: number | null; active: boolean }) {
   const actions = useAppActions()
+  const { setOpenMobile } = useSidebar()
   const b = badge(live)
   const working = live.some((r) => r.status === "running")
   return (
@@ -70,9 +72,12 @@ function ProjectItem({ project, live, index, active }: { project: ClankerProject
         <ContextMenuTrigger asChild>
           <SidebarMenuButton
             isActive={active}
-            onClick={() => actions.selectProject(project.slug)}
+            onClick={() => {
+              actions.selectProject(project.slug)
+              setOpenMobile(false)
+            }}
             title={`${project.name}${index !== null && index < 9 ? ` · ⌘${index + 1}` : ""}${b ? ` · ${b.title}` : ""}`}
-            className={cn("h-8", b && "pr-16")}
+            className={cn("h-8 max-lg:h-11", b && "pr-16")}
           >
             <span className={cn("size-2 flex-none rounded-full", working ? "animate-blink bg-emerald-500" : project.status === "active" ? "bg-emerald-500" : "bg-muted-foreground/50")} />
             <span className="truncate">{project.name}</span>
@@ -101,7 +106,12 @@ const DOT: Record<FooterTone, string> = {
 
 export function AppSidebar({ projects, module, inboxBadge, pendingReviews, learningsBadge, liveRuns, selected, connectionsAlert, plan, codexPlan, setup, prsBadge, connected, error, core }: Props) {
   const actions = useAppActions()
-  const go = (to: Module) => () => actions.goModule(to)
+  const { setOpenMobile } = useSidebar()
+  const open = (action: () => void) => () => {
+    setOpenMobile(false)
+    action()
+  }
+  const go = (to: Module) => open(() => actions.goModule(to))
   const status = footerStatus(core, { error, connected })
   const inBar = barProjects(projects)
   const indexOf = (slug: string) => inBar.findIndex((p) => p.slug === slug)
@@ -117,21 +127,22 @@ export function AppSidebar({ projects, module, inboxBadge, pendingReviews, learn
 
   return (
     <Sidebar collapsible="offcanvas" className="border-r-0">
-      <SidebarHeader className="drag h-11 flex-row items-center justify-end gap-0.5 px-2 py-0">
+      <SidebarHeader className="drag h-14 shrink-0 flex-row items-center gap-0.5 px-2 py-0 max-lg:pr-14 lg:h-11 lg:justify-end">
+        <span className="flex-1 pl-2 font-semibold lg:hidden">Clanker Yard</span>
         <Hint label="Buscar o ejecutar" keys="⌘K" side="bottom">
-          <button type="button" onClick={actions.openPalette} aria-label="Paleta de comandos" className="no-drag grid size-7 place-items-center rounded-md text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground">
+          <button type="button" onClick={open(actions.openPalette)} aria-label="Paleta de comandos" className="no-drag grid size-11 place-items-center rounded-md text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground lg:size-7">
             <Search className="size-4" />
           </button>
         </Hint>
         <Hint label="Nuevo proyecto" keys="⌘N" side="bottom">
-          <button type="button" onClick={actions.openNewProject} aria-label="Nuevo proyecto" className="no-drag grid size-7 place-items-center rounded-md text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground">
+          <button type="button" onClick={open(actions.openNewProject)} aria-label="Nuevo proyecto" className="no-drag grid size-11 place-items-center rounded-md text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground lg:size-7">
             <Plus className="size-4" />
           </button>
         </Hint>
       </SidebarHeader>
 
-      <SidebarContent className="gap-0">
-        <div className="px-4 pt-1 pb-2 text-[13px] font-semibold">Clanker Yard</div>
+      <SidebarContent className="gap-0 overscroll-contain max-lg:[&_[data-slot=sidebar-menu-button]]:h-11">
+        <div className="hidden px-4 pt-1 pb-2 text-[13px] font-semibold lg:block">Clanker Yard</div>
 
         <SidebarGroup className="py-1">
           <SidebarGroupContent>
@@ -198,10 +209,10 @@ export function AppSidebar({ projects, module, inboxBadge, pendingReviews, learn
               {!active.length ? (
                 <div className="flex flex-col items-start gap-1.5 px-2 py-1">
                   <p className="text-xs text-muted-foreground">{projects.length ? "Ningún proyecto activo." : "Sin proyectos."}</p>
-                  <button type="button" onClick={actions.openNewProject} className="text-xs font-medium text-primary hover:underline">
+                  <button type="button" onClick={open(actions.openNewProject)} className="text-xs font-medium text-primary hover:underline max-lg:min-h-11">
                     Crear proyecto
                   </button>
-                  <button type="button" onClick={actions.openSendToInbox} className="text-xs font-medium text-primary hover:underline">
+                  <button type="button" onClick={open(actions.openSendToInbox)} className="text-xs font-medium text-primary hover:underline max-lg:min-h-11">
                     Mandar una issue al inbox
                   </button>
                 </div>
@@ -223,7 +234,7 @@ export function AppSidebar({ projects, module, inboxBadge, pendingReviews, learn
           <Collapsible defaultOpen={readPref("archivedOpen", false)} onOpenChange={(o) => writePref("archivedOpen", o)} className="group/collapsible">
             <SidebarGroup className="py-1">
               <SidebarGroupLabel asChild>
-                <CollapsibleTrigger className="w-full">
+                <CollapsibleTrigger className="w-full max-lg:min-h-11">
                   Archivados
                   <span className="ml-1.5 font-normal tabular-nums">{archived.length}</span>
                   <ChevronRight className="ml-auto transition-transform group-data-[state=open]/collapsible:rotate-90" />
@@ -270,20 +281,23 @@ export function AppSidebar({ projects, module, inboxBadge, pendingReviews, learn
         </SidebarGroup>
       </SidebarContent>
 
-      <SidebarFooter className="gap-2.5 border-t border-sidebar-border px-3 pt-3 pb-2">
-        {setup ? <SetupProgress steps={setup.steps} onStep={setup.onStep} /> : null}
+      <SidebarFooter className="shrink-0 gap-2.5 border-t border-sidebar-border px-3 pt-3 pb-2">
+        {setup ? <SetupProgress steps={setup.steps} onStep={(id) => {
+          setOpenMobile(false)
+          setup.onStep(id)
+        }} /> : null}
         <PlanUsage plan={plan} />
         <CodexPlanUsage plan={codexPlan} />
         <div className="flex items-center justify-between gap-2">
           <Hint label="Actualizar ahora" keys="⌘R" side="top">
-            <button type="button" onClick={actions.refresh} className="flex min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-xs text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground">
+            <button type="button" onClick={open(actions.refresh)} className="flex min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-xs text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground max-lg:min-h-11">
               <span className={cn("size-1.5 flex-none rounded-full", DOT[status.tone])} />
               <span className="truncate">{status.text}</span>
               <RefreshCw className="size-3 flex-none" />
             </button>
           </Hint>
           <Hint label="Atajos de teclado" keys="⌘/" side="top">
-            <button type="button" onClick={actions.openShortcuts} aria-label="Atajos de teclado" className="grid size-7 place-items-center rounded-md text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground">
+            <button type="button" onClick={open(actions.openShortcuts)} aria-label="Atajos de teclado" className="grid size-11 place-items-center rounded-md text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground lg:size-7">
               <Keyboard className="size-4" />
             </button>
           </Hint>

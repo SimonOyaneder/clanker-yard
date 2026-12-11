@@ -63,7 +63,7 @@ export function ReviewSettings({ repos }: { repos: Repo[] }) {
     }
   }
   return <Section id="reviews" title="Reviews automáticas" description="Elige dónde Yard revisa los PRs que te asignan y deja comentarios en borrador. También revisa solicitudes pendientes. Tú decides qué enviar en GitHub.">
-    {settings.data && <form className="flex items-end gap-2" onSubmit={async event => {
+    {settings.data && <form className="flex flex-wrap items-end gap-2" onSubmit={async event => {
       event.preventDefault()
       const minutes = Number(new FormData(event.currentTarget).get("minutes"))
       setSaving(true)
@@ -149,7 +149,7 @@ export function PacksSection({ packs, repos, onChanged }: { packs: PackInfo[]; r
           {packs.map((pack) => (
             <li key={pack.id} className="flex items-center gap-3 border-b px-3 py-2.5 last:border-b-0">
               <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium">{pack.id}</span>
                   <span className="text-xs text-muted-foreground tabular-nums">v{pack.version}</span>
                   <Pill className={ORIGIN[pack.origin].tone} hint={ORIGIN[pack.origin].hint}>
@@ -158,7 +158,7 @@ export function PacksSection({ packs, repos, onChanged }: { packs: PackInfo[]; r
                 </div>
                 <div className="flex flex-wrap gap-1">
                   {scopeOf(pack).map((chip) => (
-                    <span key={chip} className="inline-flex h-5 items-center rounded bg-muted px-1.5 text-xs">
+                    <span key={chip} className="inline-flex min-h-5 min-w-0 items-center rounded bg-muted px-1.5 text-xs">
                       {chip}
                     </span>
                   ))}
@@ -201,8 +201,8 @@ export function PacksSection({ packs, repos, onChanged }: { packs: PackInfo[]; r
 
       <div className="flex flex-col gap-2">
         {typing ? (
-          <form onSubmit={submit} className="flex items-center gap-2">
-            <Input aria-label="Carpeta del pack" value={path} onChange={(e) => setPath(e.target.value)} placeholder="/ruta/a/la/carpeta/del/pack" className="h-8 flex-1 font-mono text-[13px]" />
+          <form onSubmit={submit} className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <Input aria-label="Carpeta del pack" value={path} onChange={(e) => setPath(e.target.value)} placeholder="/ruta/a/la/carpeta/del/pack" className="h-8 flex-1 font-mono text-[13px] max-lg:min-h-9" />
             <Button type="submit" size="sm" disabled={busy || !path.trim()}>
               Instalar
             </Button>
@@ -213,7 +213,7 @@ export function PacksSection({ packs, repos, onChanged }: { packs: PackInfo[]; r
             ) : null}
           </form>
         ) : (
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <Button size="sm" variant="outline" disabled={busy} onClick={() => void pick()}>
               <FolderOpen /> Instalar desde una carpeta
             </Button>

@@ -25,7 +25,7 @@ export function ConnectionSection({ link }: { link: ConnectionLink }) {
   const actions = useAppActions()
   return (
     <Section id="connection" title="Conexión al core" description="El core es el proceso que corre los agentes y guarda los datos. Puede ser el de este computador o uno en modo servidor, por ejemplo en tu red de Tailscale.">
-      <div className="flex items-center gap-3 rounded-lg border px-3 py-2.5">
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 rounded-lg border px-3 py-2.5 sm:flex">
         {target.mode === "local" ? <Laptop className="size-4 flex-none text-muted-foreground" /> : <Server className="size-4 flex-none text-muted-foreground" />}
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="font-medium">{target.mode === "local" ? "Este computador" : target.url}</span>
@@ -34,7 +34,7 @@ export function ConnectionSection({ link }: { link: ConnectionLink }) {
           </span>
         </div>
         {actions.openConnection ? (
-          <Button size="sm" variant="outline" onClick={actions.openConnection}>
+          <Button size="sm" variant="outline" className="col-start-2 justify-self-start max-lg:min-h-9" onClick={actions.openConnection}>
             Cambiar
           </Button>
         ) : null}
@@ -94,17 +94,17 @@ export function DevicesSection({ publicUrl }: { publicUrl: string }) {
           {query.data.pending.length > 0 ? (
             <ul className="overflow-hidden rounded-lg border border-amber-500/40 bg-amber-500/5" aria-label="Esperando aprobación">
               {query.data.pending.map((p) => (
-                <li key={p.code} className="flex items-center gap-3 border-b px-3 py-2.5 last:border-b-0">
+                <li key={p.code} className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 border-b px-3 py-2.5 last:border-b-0 sm:flex">
                   <Smartphone className="size-4 flex-none text-muted-foreground" />
                   <div className="flex min-w-0 flex-1 flex-col">
-                    <span className="flex items-center gap-2 font-medium">
+                    <span className="flex flex-wrap items-center gap-2 font-medium">
                       {p.name} <ScopePill scope={p.scope} />
                     </span>
                     <span className="text-xs text-muted-foreground">
                       Código <code className="font-mono">{p.code}</code>, vence a las {at(p.expiresAt)}. Apruébalo solo si lo pediste tú.
                     </span>
                   </div>
-                  <Button size="sm" disabled={busy === p.code} onClick={() => void approve(p)}>
+                  <Button size="sm" className="col-start-2 justify-self-start max-lg:min-h-9" disabled={busy === p.code} onClick={() => void approve(p)}>
                     Aprobar
                   </Button>
                 </li>
@@ -118,9 +118,9 @@ export function DevicesSection({ publicUrl }: { publicUrl: string }) {
           ) : (
             <ul className="overflow-hidden rounded-lg border">
               {query.data.devices.map((d) => (
-                <li key={d.id} className="flex items-center gap-3 border-b px-3 py-2.5 last:border-b-0">
+                <li key={d.id} className="flex flex-col items-start gap-2 border-b px-3 py-2.5 last:border-b-0 sm:flex-row sm:items-center sm:gap-3">
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="font-medium">{d.name}</span>
                       <ScopePill scope={d.scope} />
                       <Pill hint={d.approvedBy === "server" ? "Lo aprobó alguien en el servidor con sudo clanker-pair." : "Lo aprobó otro dispositivo ya emparejado."}>
@@ -131,7 +131,7 @@ export function DevicesSection({ publicUrl }: { publicUrl: string }) {
                       Emparejado el {when(d.createdAt)} · {d.lastSeenAt === null ? "nunca se conectó" : `última vez ${when(d.lastSeenAt)}`}
                     </span>
                   </div>
-                  <Button size="sm" variant="ghost" className="text-destructive" onClick={() => setRevoking(d)}>
+                  <Button size="sm" variant="ghost" className="text-destructive max-lg:min-h-9" onClick={() => setRevoking(d)}>
                     Revocar
                   </Button>
                 </li>

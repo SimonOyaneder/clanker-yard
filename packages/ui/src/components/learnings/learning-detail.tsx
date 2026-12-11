@@ -41,7 +41,7 @@ export function LearningDetail({ learning, scope, knownRoles, editing, onEditing
       <header className="flex flex-wrap items-center gap-1.5">
         <StatusPill status={learning.status} />
         <SourcePill source={learning.source} />
-        <span className="text-xs text-muted-foreground">
+        <span className="text-xs wrap-anywhere text-muted-foreground">
           {scope} · <Ago at={learning.createdAt} />
         </span>
       </header>
@@ -50,20 +50,20 @@ export function LearningDetail({ learning, scope, knownRoles, editing, onEditing
         <EditForm key={learning.id} learning={learning} knownRoles={knownRoles} onSave={onSave} onCancel={() => onEditingChange(false)} />
       ) : (
         <>
-          <p className="text-[15px] leading-relaxed whitespace-pre-wrap">{learning.text}</p>
-          <dl className="grid grid-cols-[88px_1fr] items-center gap-x-3 gap-y-2.5 text-[13px]">
+          <p className="text-[15px] leading-relaxed wrap-anywhere whitespace-pre-wrap">{learning.text}</p>
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 text-[13px] lg:grid-cols-[88px_minmax(0,1fr)]">
             <dt className="text-muted-foreground">Roles</dt>
             <dd className="flex flex-wrap gap-1">
               <RolesPills roles={learning.roles} />
             </dd>
             <dt className="text-muted-foreground">Tags</dt>
             <dd className="flex flex-wrap gap-1">
-              {learning.tags.length ? learning.tags.map((t) => <span key={t} className="rounded bg-muted px-1.5 py-0.5 text-xs">{t}</span>) : <span className="text-muted-foreground">Sin tags</span>}
+              {learning.tags.length ? learning.tags.map((t) => <span key={t} className="min-w-0 rounded bg-muted px-1.5 py-0.5 text-xs wrap-anywhere">{t}</span>) : <span className="text-muted-foreground">Sin tags</span>}
             </dd>
             <dt className="text-muted-foreground">Alcance</dt>
-            <dd>{scope}</dd>
+            <dd className="wrap-anywhere">{scope}</dd>
           </dl>
-          <p className="text-[13px] text-muted-foreground">
+          <p className="text-[13px] wrap-anywhere text-muted-foreground">
             {learning.status === "approved"
               ? `Puede entrar al brief de las corridas de ${scope}. De los ${MAX_BRIEF_LEARNINGS} cupos, se reservan hasta ${RESERVED_PROJECT_LEARNINGS} para el proyecto cuando hay learnings propios. En cada alcance tienen prioridad los específicos del rol.`
               : learning.status === "proposed"
@@ -72,7 +72,7 @@ export function LearningDetail({ learning, scope, knownRoles, editing, onEditing
                   ? "No entró nunca a un brief. Si cambias de opinión, se puede aprobar."
                   : "Estaba aprobado y se retiró: ya no entra a los briefs."}
           </p>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 max-lg:[&_button]:min-h-11">
             {caps.approve ? (
               <Hint label={`${approveLabel(learning)}: entra a los briefs de su alcance`} keys="A">
                 <Button size="sm" onClick={onApprove}>
@@ -94,11 +94,11 @@ export function LearningDetail({ learning, scope, knownRoles, editing, onEditing
             </Hint>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button size="icon-sm" variant="ghost" aria-label="Más acciones">
+                <Button size="icon-sm" variant="ghost" aria-label="Más acciones" className="max-lg:size-11">
                   <MoreHorizontal />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-52">
+              <DropdownMenuContent align="start" className="w-52 max-lg:[&_[role=menuitem]]:min-h-11">
                 {onOpenRun ? (
                   <>
                     <DropdownMenuItem onSelect={onOpenRun}>
@@ -144,7 +144,7 @@ function EditForm({ learning, knownRoles, onSave, onCancel }: { learning: Learni
   return (
     <form
       aria-label="Editar learning"
-      className="flex flex-col gap-4"
+      className="flex flex-col gap-4 max-lg:[&_[data-slot=textarea]]:text-base max-lg:[&_input]:min-h-8 max-lg:[&_input]:min-w-0 max-lg:[&_input]:text-base max-lg:[&_span:has(>button)]:h-auto max-lg:[&_span:has(>button)]:min-w-0 max-lg:[&_span:has(>button)]:wrap-anywhere"
       onSubmit={(e) => {
         e.preventDefault()
         void save()
@@ -175,7 +175,7 @@ function EditForm({ learning, knownRoles, onSave, onCancel }: { learning: Learni
           <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
             Ya usados:
             {suggestions.map((role) => (
-              <button key={role} type="button" onClick={() => setRoles([...roles, role])} className="rounded bg-muted px-1.5 py-0.5 text-foreground hover:bg-accent">
+              <button key={role} type="button" onClick={() => setRoles([...roles, role])} className="min-w-0 rounded bg-muted px-1.5 py-0.5 wrap-anywhere text-foreground hover:bg-accent max-lg:min-h-8">
                 + {role}
               </button>
             ))}
@@ -195,7 +195,7 @@ function EditForm({ learning, knownRoles, onSave, onCancel }: { learning: Learni
           {error}
         </p>
       ) : null}
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 max-lg:[&_button]:min-h-11">
         <Button type="submit" size="sm" disabled={!changed || !valid || saving}>
           Guardar <Shortcut keys="⌘⏎" className="ml-1 opacity-70" />
         </Button>

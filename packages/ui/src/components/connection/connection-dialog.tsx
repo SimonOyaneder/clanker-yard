@@ -30,7 +30,7 @@ export function ConnectionDialog({ link, open, onOpenChange }: { link: Connectio
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="wrap-anywhere">
         <DialogHeader>
           <DialogTitle>Conexión al core</DialogTitle>
           <DialogDescription>
@@ -46,8 +46,8 @@ export function ConnectionDialog({ link, open, onOpenChange }: { link: Connectio
               Aprueba este código en el servidor. También puedes aprobarlo desde otro dispositivo ya emparejado, en Ajustes
               &gt; Dispositivos.
             </p>
-            <div className="flex items-center gap-2">
-              <code className="flex-1 rounded-md border bg-muted/40 px-3 py-2 font-mono text-sm" data-testid="pair-command">
+            <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center">
+              <code className="w-full min-w-0 flex-1 rounded-md border bg-muted/40 px-3 py-2 font-mono text-sm" data-testid="pair-command">
                 {pairCommand(pairing.code)}
               </code>
               <Button size="icon" variant="outline" aria-label="Copiar el comando" onClick={() => copy(pairCommand(pairing.code), "el comando")}>
@@ -55,7 +55,7 @@ export function ConnectionDialog({ link, open, onOpenChange }: { link: Connectio
               </Button>
             </div>
             <p className="flex items-center gap-2 text-muted-foreground">
-              <Loader2 className="size-4 animate-spin" /> Esperando la aprobación. El código vence a las{" "}
+              <Loader2 className="size-4 shrink-0 animate-spin" /> Esperando la aprobación. El código vence a las{" "}
               {new Date(pairing.expiresAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.
             </p>
           </div>

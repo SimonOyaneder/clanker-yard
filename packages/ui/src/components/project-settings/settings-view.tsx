@@ -153,7 +153,7 @@ function SettingsForm({ project, focus, onFocused, onControls, flows, profiles, 
     <div className="@container w-full">
       <div className="mx-auto flex max-w-[1108px] flex-col gap-4 @4xl:flex-row @4xl:gap-8">
         <SettingsNav items={navOf(project)} />
-        <div className="@container flex max-w-[900px] min-w-0 flex-1 flex-col gap-4">
+        <div className="@container flex max-w-[900px] min-w-0 flex-1 flex-col gap-4 wrap-anywhere max-lg:[&_[data-slot=button]]:min-h-10 max-lg:[&_[data-slot=input]]:min-h-10 max-lg:[&_[data-slot=input]]:text-base max-lg:[&_[data-slot=select-trigger]]:min-h-10">
           <ReposSection {...shared} project={project} registered={repos} />
           {project.tracker === "local" || project.kind === "inbox" ? null : <TrackerSection {...shared} project={project} />}
           <QueueSection {...shared} />

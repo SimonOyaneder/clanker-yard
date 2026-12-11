@@ -67,20 +67,20 @@ function BreakerRow({ breaker: b }: { breaker: Breaker }) {
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
-        <div role="status" className="flex items-start gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2.5">
+        <div role="status" className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 lg:flex">
           <OctagonPause className="mt-0.5 size-4 flex-none text-amber-700 dark:text-amber-300" />
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="flex flex-wrap items-center gap-2 font-medium">
+            <span className="flex flex-wrap items-center gap-2 font-medium wrap-anywhere">
               En pausa: {b.label}
               <Pill className={tone.amber} hint={BREAKER_CAUSE[b.cause].hint}>
                 {BREAKER_CAUSE[b.cause].label}
               </Pill>
             </span>
-            <span className="text-muted-foreground">{b.reason}</span>
+            <span className="wrap-anywhere text-muted-foreground">{b.reason}</span>
             <span className="text-muted-foreground">{pausedBy(b.scope)}</span>
           </div>
-          <div className="flex flex-none flex-col items-end gap-1.5">
-            <span title={absolute(b.nextProbeAt)} className="text-right text-xs text-muted-foreground tabular-nums">
+          <div className="col-start-2 flex flex-none flex-wrap items-center gap-2 max-lg:[&_button]:min-h-10 lg:flex-col lg:items-end lg:gap-1.5">
+            <span title={absolute(b.nextProbeAt)} className="text-xs text-muted-foreground tabular-nums lg:text-right">
               Próximo reintento
               <br />
               <span className="text-[13px] text-foreground">{nextRetry(b.nextProbeAt, now)}</span>

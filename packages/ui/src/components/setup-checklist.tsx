@@ -15,7 +15,7 @@ export function SetupChecklist({ steps, onStep }: { steps: readonly SetupStep[];
           <button
             type="button"
             onClick={() => onStep(step.id)}
-            className={cn("flex w-full items-start gap-2.5 rounded-md px-2 py-1.5 text-left hover:bg-accent", step === next && "bg-accent/60")}
+            className={cn("flex w-full items-start gap-2.5 rounded-md px-2 py-1.5 text-left hover:bg-accent max-md:min-h-11", step === next && "bg-accent/60")}
           >
             <span
               className={cn(

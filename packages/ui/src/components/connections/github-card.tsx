@@ -130,13 +130,13 @@ export function GitHubCard({ connection, onChanged }: { connection: Connection |
             <p>
               Escribe este código en <span className="font-mono text-foreground">{login.pending.verificationUri}</span> y aprueba la GitHub App. Al aprobar, la cuenta aparece acá sola.
             </p>
-            <p className="font-mono text-4xl font-semibold tracking-widest" aria-label="Código de GitHub">
+            <p className="font-mono text-3xl font-semibold tracking-widest sm:text-4xl" aria-label="Código de GitHub">
               {login.pending.userCode}
             </p>
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
               <Loader2 className="size-3 animate-spin" /> Esperando la aprobación en GitHub · el código vence en {codeCountdown(login.pending.expiresAt, now)}
             </p>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2 *:max-lg:min-h-9">
               <Button size="sm" onClick={login.open}>
                 <Copy /> Copiar y abrir GitHub
               </Button>
@@ -156,7 +156,7 @@ export function GitHubCard({ connection, onChanged }: { connection: Connection |
                 <p className="text-muted-foreground">
                   La cuenta conectó, pero sin instalar la App el token no ve ningún repo y las listas salen vacías. Instálala en tu cuenta y elige los repos (docs/github-app.md, paso 3).
                 </p>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2 *:max-lg:min-h-9">
                   {installations.data?.installUrl ? (
                     <Button size="xs" onClick={() => host.openExternal(installations.data!.installUrl!)}>
                       <ExternalLink /> Instalar la GitHub App
@@ -195,8 +195,8 @@ export function GitHubCard({ connection, onChanged }: { connection: Connection |
           </p>
         )}
         {login.failure ? (
-          <div role="alert" className="flex items-center gap-2 text-xs text-destructive">
-            <p className="flex-1">{login.failure.message}</p>
+          <div role="alert" className="flex flex-wrap items-center gap-2 text-xs text-destructive">
+            <p className="min-w-0 flex-1">{login.failure.message}</p>
             {login.failure.reason !== "failed" ? (
               <Button size="xs" variant="outline" onClick={() => void login.start()}>
                 Intentar de nuevo

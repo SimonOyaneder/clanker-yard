@@ -50,8 +50,8 @@ function ProfileTable({ options, profile, onChange }: { options: AgentOptions; p
   const runtimeOf = (id: AgentRuntimeId | undefined) => options.runtimes.find((r) => r.id === (id ?? DEFAULT_AGENT_RUNTIME))
   const runtimes = options.runtimes.map((r) => ({ value: r.id, label: r.available ? r.label : `${r.label} (no disponible)` }))
   return (
-    <table className="w-full text-[13px]">
-      <thead>
+    <table role="table" className="w-full text-[13px] @max-xl:block">
+      <thead role="rowgroup" className="@max-xl:sr-only">
         <tr className="border-b text-left text-xs text-muted-foreground">
           <th className="py-1.5 pr-3 font-normal">Rol</th>
           <th className="w-40 py-1.5 pr-3 font-normal">
@@ -61,16 +61,17 @@ function ProfileTable({ options, profile, onChange }: { options: AgentOptions; p
           <th className="w-36 py-1.5 font-normal">Esfuerzo</th>
         </tr>
       </thead>
-      <tbody className="divide-y">
+      <tbody role="rowgroup" className="divide-y @max-xl:block">
         {Object.entries(profile.roles).map(([role, spec]) => {
           const runtime = runtimeOf(spec.runtime)
           const models = (runtime?.models ?? []).map((m) => ({ value: m.id, label: m.label }))
           const efforts = [{ value: DEFAULT_EFFORT, label: "Por defecto" }, ...(runtime?.efforts ?? []).map((e) => ({ value: e.id, label: e.id }))]
           const aboutModel = runtime?.models.find((m) => m.id === spec.model)?.about
           return (
-            <tr key={role}>
-              <td className="py-1.5 pr-3 align-top font-mono text-xs">{role}</td>
-              <td className="py-1.5 pr-3 align-top">
+            <tr key={role} role="row" className="@max-xl:grid @max-xl:gap-2 @max-xl:py-3">
+              <th scope="row" role="rowheader" className="text-left align-top font-mono text-xs font-normal @xl:py-1.5 @xl:pr-3">{role}</th>
+              <td role="cell" className="min-w-0 align-top @xl:py-1.5 @xl:pr-3">
+                <span aria-hidden className="mb-1 block text-xs @xl:hidden">Runtime</span>
                 <SelectField
                   label={`Runtime de ${role}`}
                   value={spec.runtime ?? DEFAULT_AGENT_RUNTIME}
@@ -82,11 +83,13 @@ function ProfileTable({ options, profile, onChange }: { options: AgentOptions; p
                 />
                 {runtime?.message || !runtime ? <p className="mt-0.5 text-xs text-muted-foreground">{runtime?.message ?? "Runtime que el core no conoce: se conserva tal cual."}</p> : null}
               </td>
-              <td className="py-1.5 pr-3 align-top">
+              <td role="cell" className="min-w-0 align-top @xl:py-1.5 @xl:pr-3">
+                <span aria-hidden className="mb-1 block text-xs @xl:hidden">Modelo</span>
                 <SelectField label={`Modelo de ${role}`} value={spec.model} options={models} onChange={(model) => onChange(withRole(profile, role, { ...spec, model }))} />
                 <p className="mt-0.5 text-xs text-muted-foreground">{aboutModel ?? "Modelo que el core no lista: se conserva tal cual."}</p>
               </td>
-              <td className="py-1.5 align-top">
+              <td role="cell" className="min-w-0 align-top @xl:py-1.5">
+                <span aria-hidden className="mb-1 block text-xs @xl:hidden">Esfuerzo</span>
                 <SelectField
                   label={`Esfuerzo de ${role}`}
                   value={spec.effort ?? DEFAULT_EFFORT}

@@ -49,7 +49,7 @@ export function ConnectionsView({ connections, projects, plan, codexPlan, codexD
       {repos.data ? (
         <ReposTable rows={repos.data} onTest={(repo) => setRecipeTest({ repoId: repo.id, runId: (recipeTest?.runId ?? 0) + 1 })} onAdded={repos.reload} />
       ) : repos.error ? (
-        <div role="alert" className="flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-[13px]">
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-[13px] [overflow-wrap:anywhere]">
           <span>No pude leer los repos: {repos.error}</span>
           <Button size="sm" variant="outline" onClick={repos.reload}>
             Reintentar

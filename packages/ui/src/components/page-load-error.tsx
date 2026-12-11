@@ -7,9 +7,9 @@ export function PageLoadError({ title, message, onRetry, extra, className }: { t
   return (
     <div role="alert" className={cn("mx-auto mt-16 flex max-w-md flex-col items-center gap-3 text-center", className)}>
       <h2 className="text-base font-semibold">{title}</h2>
-      <p className="text-muted-foreground">{message}</p>
-      <div className="flex gap-2">
-        <Button size="sm" onClick={onRetry}>
+      <p className="max-w-full wrap-anywhere text-muted-foreground">{message}</p>
+      <div className="flex flex-wrap justify-center gap-2">
+        <Button size="sm" className="max-lg:min-h-11" onClick={onRetry}>
           Reintentar
         </Button>
         {extra}
