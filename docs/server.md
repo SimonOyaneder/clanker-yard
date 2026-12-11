@@ -69,6 +69,7 @@ Toca la lupa para buscar una issue, una corrida o una acción.
 
 Abre **Yard** desde el nuevo ícono. Si te pide un código, empareja la app instalada igual que el navegador.
 Tailscale tiene que estar conectado para ver proyectos y corridas.
+En la app instalada, desliza desde el borde izquierdo hacia el centro para volver, o desde el derecho para avanzar.
 
 ## Conectar la app
 

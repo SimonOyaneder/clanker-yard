@@ -3,6 +3,7 @@ import { StrictMode, useEffect, useMemo, useRef, useState } from "react"
 import { createRoot } from "react-dom/client"
 import { App } from "@/App"
 import { browserHost } from "@/browser-host"
+import type { Host } from "@/host"
 import { pairCommand } from "@/components/connection/connection-dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -13,6 +14,12 @@ import { messageOf } from "@/lib/utils"
 import "@/styles/globals.css"
 
 type Screen = "checking" | "pair" | "connected" | "unavailable"
+
+const webHost: Host = {
+  ...browserHost,
+  edgeSwipeNavigation: window.matchMedia("(display-mode: standalone)").matches ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true,
+}
 
 function YardWeb() {
   const [screen, setScreen] = useState<Screen>("checking")
@@ -86,7 +93,7 @@ function YardWeb() {
     }
   }
 
-  if (screen === "connected") return <App appData={appData} host={browserHost} />
+  if (screen === "connected") return <App appData={appData} host={webHost} />
   return (
     <main className="mx-auto flex h-full max-w-md flex-col overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6">
       <div className="my-auto space-y-4">

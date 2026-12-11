@@ -45,3 +45,34 @@ test("Proyectos en la barra móvil siempre vuelve a la lista, aunque haya un pro
   expect(await heading()).toBeTruthy()
   expect(main().queryByRole("tab", { name: "Operación" })).toBeNull()
 })
+
+test.each([true, false])("deslizar desde el borde usa el historial solo en la app instalada (%s)", async (installed) => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  render(<App appData={createMemoryAppData()} host={{ ...browserHost, edgeSwipeNavigation: installed }} />)
+  const main = () => within(screen.getByRole("main"))
+  fireEvent.click(await main().findByRole("button", { name: /^SOPORTE/ }))
+  await main().findByRole("heading", { name: "SOPORTE" })
+
+  const swipe = (from: number, to: number, dy = 0, cancelled = false) => {
+    const target = screen.getByRole("main")
+    const at = (x: number, y: number) => ({ identifier: 1, clientX: x, clientY: y })
+    fireEvent.touchStart(target, { touches: [at(from, 100)] })
+    fireEvent.touchMove(target, { touches: [at(to, 100 + dy)] })
+    if (cancelled) fireEvent.touchCancel(target)
+    fireEvent.touchEnd(target, { changedTouches: [at(to, 100 + dy)] })
+  }
+
+  swipe(100, 210)
+  swipe(12, 145, 200)
+  swipe(12, 145, 0, true)
+  expect(main().getByRole("heading", { name: "SOPORTE" })).toBeTruthy()
+
+  swipe(12, 145)
+  if (!installed) {
+    expect(main().getByRole("heading", { name: "SOPORTE" })).toBeTruthy()
+    return
+  }
+  await main().findByRole("heading", { name: "Proyectos" })
+  swipe(window.innerWidth - 12, window.innerWidth - 145)
+  expect(await main().findByRole("heading", { name: "SOPORTE" })).toBeTruthy()
+})
