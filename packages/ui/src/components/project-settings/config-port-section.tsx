@@ -120,7 +120,7 @@ export function ConfigPortSection({ project, disabled }: Props) {
 
       {pending && preview ? (
         <AlertDialog open onOpenChange={(open) => !open && setPending(null)}>
-          <AlertDialogContent className="sm:max-w-2xl">
+          <AlertDialogContent className="grid-cols-[minmax(0,1fr)] wrap-anywhere data-[size=default]:sm:max-w-2xl">
             <AlertDialogHeader>
               <AlertDialogTitle>Importar {pending.file}</AlertDialogTitle>
               <AlertDialogDescription>

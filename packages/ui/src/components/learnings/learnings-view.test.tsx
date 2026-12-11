@@ -12,7 +12,7 @@ const NOW = Date.parse("2026-11-15T12:00:00Z")
 
 // jsdom no trae matchMedia (el tema y el sidebar), ResizeObserver (Radix) ni scrollIntoView.
 beforeAll(() => {
-  window.matchMedia = ((query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as typeof window.matchMedia
+  window.matchMedia = ((query: string) => ({ matches: query === "(min-width: 64rem)", media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as typeof window.matchMedia
   globalThis.ResizeObserver = class {
     observe() {}
     unobserve() {}

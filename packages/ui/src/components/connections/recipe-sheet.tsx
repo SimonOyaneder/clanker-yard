@@ -60,7 +60,7 @@ function RecipeRun({ repo }: { repo: Repo }) {
   return (
     <>
       <SheetHeader>
-        <SheetTitle className="flex items-center gap-2">
+        <SheetTitle className="flex items-center gap-2 pr-6 [overflow-wrap:anywhere]">
           {running ? <Loader2 className="size-4 animate-spin text-violet-600 dark:text-violet-400" /> : result?.ok ? <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" /> : <CircleAlert className="size-4 text-destructive" />}
           Probar receta · {repo.name}
         </SheetTitle>
@@ -79,7 +79,7 @@ function RecipeRun({ repo }: { repo: Repo }) {
           ))}
         </div>
         {error ? (
-          <p role="alert" className="text-[13px] text-destructive">
+          <p role="alert" className="text-[13px] text-destructive [overflow-wrap:anywhere]">
             {error}
           </p>
         ) : null}

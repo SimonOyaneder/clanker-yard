@@ -82,7 +82,7 @@ function LaneColumn({
   const full = usage.active >= usage.capacity
   const paused = lane === "maintenance" && project.maintenancePaused
   return (
-    <section aria-label={words.title} className="flex flex-col gap-2">
+    <section aria-label={words.title} className="flex min-w-0 flex-col gap-2">
       <SectionTitle
         aside={
           <Hint label={`Toda la máquina usa ${usage.machine.active} de ${usage.machine.capacity} cupos de ${lane === "dev" ? "dev" : "mantenimiento"}.`}>
@@ -121,10 +121,10 @@ function WaitingRow({ run, subject, project }: { run: Run; subject: SubjectLabel
   const actions = useAppActions()
   return (
     <li className="border-b last:border-b-0">
-      <button type="button" onClick={() => actions.openRun(project.slug, run.id)} className="flex h-9 w-full items-center gap-3 px-3 text-left hover:bg-accent/60">
+      <button type="button" onClick={() => actions.openRun(project.slug, run.id)} className="flex min-h-11 w-full items-center gap-2 px-3 py-2 text-left hover:bg-accent/60 lg:h-9 lg:min-h-0 lg:gap-3 lg:py-0">
         <RunStatusIcon run={run} />
-        <span className="w-20 flex-none truncate font-mono text-xs text-muted-foreground">{subject.key}</span>
-        <span className="min-w-0 flex-1 truncate">{subject.title}</span>
+        <span className="max-w-20 flex-none truncate font-mono text-xs text-muted-foreground lg:w-20">{subject.key}</span>
+        <span className="min-w-0 flex-1 wrap-anywhere lg:truncate">{subject.title}</span>
         <RunStatusPill run={run} />
       </button>
     </li>
@@ -153,17 +153,17 @@ function SlotCard({
     <ContextMenu>
       <ContextMenuTrigger asChild>
         <button type="button" onClick={open} className="flex w-full flex-col gap-2.5 rounded-lg border bg-card p-3 text-left hover:bg-accent/40">
-          <span className="flex w-full items-center gap-2.5">
+          <span className="flex w-full flex-wrap items-center gap-x-2.5 gap-y-1 lg:flex-nowrap">
             <RunStatusIcon run={run} />
             <span className="flex-none font-mono text-xs text-muted-foreground">{subject.key}</span>
-            <span className="min-w-0 flex-1 truncate font-medium">{subject.title}</span>
+            <span className="min-w-0 basis-full font-medium wrap-anywhere max-lg:order-first lg:flex-1 lg:truncate">{subject.title}</span>
             {lentBy ? (
               <Pill className={tone.sky} hint={`Usa el PR y el worktree de ${lentBy.key}, cuya corrida está estacionada. Se lo devuelve al terminar.`}>
                 <GitPullRequest className="size-3" />
                 PR prestado de {lentBy.key}
               </Pill>
             ) : null}
-            <Pill className={tone.neutral} hint={`Flujo ${run.flow.slug}, versión ${run.flow.version}. La corrida sigue con esa versión aunque el flujo cambie.`}>
+            <Pill className={`${tone.neutral} max-lg:h-auto max-lg:max-w-full max-lg:wrap-anywhere max-lg:whitespace-normal`} hint={`Flujo ${run.flow.slug}, versión ${run.flow.version}. La corrida sigue con esa versión aunque el flujo cambie.`}>
               {run.flow.slug} v{run.flow.version}
             </Pill>
           </span>

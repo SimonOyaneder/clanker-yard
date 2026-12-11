@@ -40,7 +40,7 @@ export function NewProjectDialog({ open, onOpenChange, onCreated, onOpenConnecti
   // Se monta de nuevo en cada apertura: el formulario siempre parte vacío.
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[460px]">{open ? <Form onCreated={onCreated} onCancel={() => onOpenChange(false)} onOpenConnections={onOpenConnections} /> : null}</DialogContent>
+      <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-[460px]">{open ? <Form onCreated={onCreated} onCancel={() => onOpenChange(false)} onOpenConnections={onOpenConnections} /> : null}</DialogContent>
     </Dialog>
   )
 }
@@ -95,7 +95,7 @@ function Form({ onCreated, onCancel, onOpenConnections }: { onCreated: (project:
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4">
+    <form onSubmit={submit} className="flex min-w-0 flex-col gap-4 wrap-anywhere max-sm:[&_[data-slot=button]]:min-h-10 max-sm:[&_[data-slot=input]]:min-h-10 max-sm:[&_[data-slot=select-trigger]]:min-h-10">
       <DialogHeader>
         <DialogTitle>Nuevo proyecto</DialogTitle>
         <DialogDescription>Un proyecto toma las issues de un proyecto de Linear y lanza el flujo sobre cada una: una corrida por issue.</DialogDescription>
@@ -110,7 +110,7 @@ function Form({ onCreated, onCancel, onOpenConnections }: { onCreated: (project:
         <Input id="project-slug" className="font-mono" value={shownSlug} onChange={(e) => setSlug(e.target.value)} placeholder="boundaries-de-engines" required />
         <p className="text-xs text-muted-foreground">Es único y es como lo nombran la CLI y el MCP.</p>
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="project-tracker">Tracker</Label>
           <Select
@@ -146,7 +146,7 @@ function Form({ onCreated, onCancel, onOpenConnections }: { onCreated: (project:
           <TrackerProjectPicker id="project-ref" tracker={tracker} value={trackerRef} onChange={(ref, account) => { setTrackerRef(ref); setTrackerAccount(account) }} onOpenConnections={onOpenConnections} />
         </div>
       )}
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <DefField id="project-flow" label="Flujo por defecto" help="Los pasos que sigue cada issue." noun="flujos" query={defs} defs={defs.data?.flows} value={flow} onChange={setPickedFlow} />
         <DefField id="project-profile" label="Perfil por defecto" help="Qué modelo usa cada agente." noun="perfiles" query={defs} defs={defs.data?.profiles} value={profile} onChange={setPickedProfile} />
       </div>

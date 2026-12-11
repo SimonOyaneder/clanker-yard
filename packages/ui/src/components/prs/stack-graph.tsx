@@ -12,6 +12,7 @@ import {
 } from "@xyflow/react"
 import "@xyflow/react/dist/style.css"
 import { useEffect, useMemo, useRef, useState } from "react"
+import { useWideLayout } from "@/hooks/use-wide-layout"
 import type { OpenPr } from "@/lib/prs/prs"
 import { useColorMode } from "@/hooks/use-color-mode"
 import { buildStackForest, layoutStackGroups, listStackGroups } from "@/lib/prs/stack"
@@ -31,12 +32,13 @@ function layoutStacks(
   issueKeys: ReadonlyMap<string, string>,
   heights: ReadonlyMap<string, number>,
   previous: Map<string, PrNodeData>,
+  wide: boolean,
 ): { nodes: Node<PrNodeData>[]; edges: Edge[] } {
   const forest = buildStackForest(prs)
   const positions = layoutStackGroups(forest, listStackGroups(forest), {
     width: NODE_WIDTH,
     heightOf: (id) => heights.get(id) ?? NODE_HEIGHT,
-    maxRowWidth: MAX_ROW_WIDTH,
+    maxRowWidth: wide ? MAX_ROW_WIDTH : NODE_WIDTH,
     gap: GROUP_GAP,
   })
   const nodes: Node<PrNodeData>[] = [...positions].map(([id, position]) => ({
@@ -86,18 +88,26 @@ function withMeasuredHeights(prev: ReadonlyMap<string, number>, changes: NodeCha
 
 function GraphInner({ prs, dimmed, issueKeys, layoutKey }: { prs: OpenPr[]; dimmed: Set<string>; issueKeys: ReadonlyMap<string, string>; layoutKey: string }) {
   const commands = usePrActions()
+  const wide = useWideLayout()
   const previous = useRef(new Map<string, PrNodeData>())
   // Primero se dibuja con una altura estimada; cuando xyflow mide cada tarjeta, se vuelve a acomodar con la real.
   const [heights, setHeights] = useState<ReadonlyMap<string, number>>(() => new Map())
-  const { nodes, edges } = useMemo(() => layoutStacks(prs, dimmed, issueKeys, heights, previous.current), [prs, dimmed, issueKeys, heights])
+  const { nodes, edges } = useMemo(() => layoutStacks(prs, dimmed, issueKeys, heights, previous.current, wide), [prs, dimmed, issueKeys, heights, wide])
   const measured = prs.every((p) => heights.has(p.id))
   const colorMode = useColorMode()
   const { fitView } = useReactFlow()
+  const firstNode = wide ? undefined : nodes[0]?.id
 
   // Re-encuadra cuando cambia el conjunto de PRs (filtros) y cuando termina de medirlos, no en cada refresco de datos.
   useEffect(() => {
-    requestAnimationFrame(() => void fitView({ padding: 0.12, duration: 250, maxZoom: 1 }))
-  }, [layoutKey, measured, fitView])
+    const frame = requestAnimationFrame(() => void fitView({
+      padding: 0.12,
+      duration: 250,
+      maxZoom: 1,
+      ...(firstNode && { nodes: [{ id: firstNode }] }),
+    }))
+    return () => cancelAnimationFrame(frame)
+  }, [layoutKey, measured, firstNode, fitView])
 
   return (
     <ReactFlow
@@ -106,7 +116,7 @@ function GraphInner({ prs, dimmed, issueKeys, layoutKey }: { prs: OpenPr[]; dimm
       nodeTypes={nodeTypes}
       onNodesChange={(changes) => setHeights((prev) => withMeasuredHeights(prev, changes))}
       colorMode={colorMode}
-      fitView
+      fitView={wide}
       fitViewOptions={{ padding: 0.12, maxZoom: 1 }}
       minZoom={0.2}
       maxZoom={1.5}
@@ -116,13 +126,13 @@ function GraphInner({ prs, dimmed, issueKeys, layoutKey }: { prs: OpenPr[]; dimm
       // seleccionan ni arrastran: el click caía en el fondo y la tarjeta nunca abría el PR.
       onNodeClick={(e, n) => {
         const { pr } = n.data as PrNodeData
-        commands.open(pr, e.metaKey)
+        commands.open(pr, !wide || e.metaKey)
       }}
       proOptions={{ hideAttribution: true }}
       className="flow-canvas"
     >
       <Background variant={BackgroundVariant.Dots} gap={18} size={1} />
-      <Controls position="bottom-right" showInteractive={false} />
+      <Controls position={wide ? "bottom-right" : "top-right"} showInteractive={false} className="max-lg:[&_button]:size-10 max-lg:[&_button>svg]:max-w-4 max-lg:[&_button>svg]:max-h-4" />
     </ReactFlow>
   )
 }

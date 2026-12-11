@@ -31,7 +31,7 @@ export function ChangeDialog({ title, confirmLabel, write, kind, onConfirm, onCa
                 : "Esto cambia respecto de la versión vigente. Se guarda como una versión nueva; las corridas en curso siguen con la versión con que empezaron."}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <ul aria-label="Cambios" className="max-h-72 divide-y overflow-auto rounded-lg border text-[13px]">
+        <ul aria-label="Cambios" className="max-h-72 divide-y overflow-auto rounded-lg border text-[13px] wrap-anywhere">
           {write.errors.map((e, i) => (
             <li key={i} className="px-3 py-2 text-destructive">
               {describePath(kind, e.path)}: {plain(e.message)}

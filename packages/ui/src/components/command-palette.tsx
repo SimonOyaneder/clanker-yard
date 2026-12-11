@@ -423,8 +423,10 @@ export function CommandPalette({ open, onOpenChange, projects, current, runs, is
             {runnable.map((i) => (
               <CommandItem key={i.id} value={`correr ${issueKey(i)} ${i.title}`} onSelect={run(() => void actions.startRun(current, i))}>
                 <Play />
-                <span className="w-[68px] flex-none truncate font-mono text-[11.5px] text-muted-foreground">{issueKey(i)}</span>
-                <span className="truncate">{i.title}</span>
+                <span className="min-w-0 flex-1 max-sm:flex max-sm:flex-col sm:contents">
+                  <span className="truncate font-mono text-[11.5px] text-muted-foreground sm:w-[68px] sm:flex-none">{issueKey(i)}</span>
+                  <span className="line-clamp-2 sm:block sm:truncate">{i.title}</span>
+                </span>
               </CommandItem>
             ))}
           </CommandGroup>
@@ -446,7 +448,11 @@ export function CommandPalette({ open, onOpenChange, projects, current, runs, is
           <CommandGroup heading={`Issues de ${current.name}`}>
             {issues.map((i) => (
               <CommandItem key={i.id} value={`ver issue ${issueKey(i)} ${i.title}`} onSelect={run(() => actions.openIssue(i))}>
-                <ListTodo /><span className="font-mono text-xs">{issueKey(i)}</span><span className="truncate">{i.title}</span>
+                <ListTodo />
+                <span className="min-w-0 flex-1 max-sm:flex max-sm:flex-col sm:contents">
+                  <span className="font-mono text-xs whitespace-nowrap max-sm:text-muted-foreground">{issueKey(i)}</span>
+                  <span className="line-clamp-2 sm:block sm:truncate">{i.title}</span>
+                </span>
               </CommandItem>
             ))}
           </CommandGroup>
@@ -461,9 +467,11 @@ export function CommandPalette({ open, onOpenChange, projects, current, runs, is
                 return (
                   <CommandItem key={r.id} value={`corrida ${issue ? issueKey(issue) : ""} ${issue?.title ?? ""} ${r.id}`} onSelect={run(() => actions.openRun(current.slug, r.id))}>
                     <RunStatusIcon run={r} />
-                    <span className="w-[68px] flex-none truncate font-mono text-[11.5px] text-muted-foreground">{issue ? issueKey(issue) : r.subject.id}</span>
-                    <span className="truncate">{issue?.title ?? "issue fuera del caché"}</span>
-                    <span className="ml-auto flex-none font-mono text-[11px] text-muted-foreground">
+                    <span className="min-w-0 flex-1 max-sm:flex max-sm:flex-col sm:contents">
+                      <span className="truncate font-mono text-[11.5px] text-muted-foreground sm:w-[68px] sm:flex-none">{issue ? issueKey(issue) : r.subject.id}</span>
+                      <span className="line-clamp-2 sm:block sm:truncate">{issue?.title ?? "issue fuera del caché"}</span>
+                    </span>
+                    <span className="ml-auto hidden flex-none font-mono text-[11px] text-muted-foreground sm:block">
                       {r.flow.slug} v{r.flow.version}
                     </span>
                   </CommandItem>
@@ -497,10 +505,12 @@ export function CommandPalette({ open, onOpenChange, projects, current, runs, is
               {prs.map((p) => (
                 <CommandItem key={p.id} value={`pr ${p.id} ${repoNameOf(p)} ${keyOf(p)} ${titleOf(p)} ${branchOf(p)}`} onSelect={run(() => prCommands.view(p))}>
                   <GitPullRequest />
-                  <span className="w-[92px] flex-none truncate font-mono text-[11.5px] text-muted-foreground">
-                    {p.ref ? `${repoNameOf(p)}#${p.ref.number}` : p.local.branch}
+                  <span className="min-w-0 flex-1 max-sm:flex max-sm:flex-col sm:contents">
+                    <span className="truncate font-mono text-[11.5px] text-muted-foreground sm:w-[92px] sm:flex-none">
+                      {p.ref ? `${repoNameOf(p)}#${p.ref.number}` : p.local.branch}
+                    </span>
+                    <span className="line-clamp-2 sm:block sm:truncate">{titleOf(p)}</span>
                   </span>
-                  <span className="truncate">{titleOf(p)}</span>
                 </CommandItem>
               ))}
             </CommandGroup>

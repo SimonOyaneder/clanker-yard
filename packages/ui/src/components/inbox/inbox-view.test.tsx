@@ -16,7 +16,7 @@ const NOW = Date.parse("2026-11-15T12:00:00Z")
 
 // jsdom no trae matchMedia (el tema y el sidebar), ResizeObserver (Radix) ni scrollIntoView.
 beforeAll(() => {
-  window.matchMedia = ((query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as typeof window.matchMedia
+  window.matchMedia = ((query: string) => ({ matches: query === "(min-width: 64rem)", media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as typeof window.matchMedia
   globalThis.ResizeObserver = class {
     observe() {}
     unobserve() {}
@@ -34,7 +34,7 @@ afterEach(() => {
 async function openInbox(overrides: Partial<AppData> = {}) {
   const data = { ...createMemoryAppData(NOW), ...overrides }
   render(<App appData={data} host={browserHost} />)
-  const sidebarItem = await screen.findByRole("button", { name: /^Bandeja/ })
+  const sidebarItem = await screen.findByRole("button", { name: /^Bandeja$/ })
   fireEvent.click(sidebarItem)
   await screen.findByRole("tab", { name: /Pendientes/ })
   // Desde aquí el plazo de deshacer corre con el reloj de la prueba.
@@ -226,7 +226,7 @@ test("una decisión que alguien debe atender avisa con una notificación que sol
   let navigate: Parameters<Host["onNavigate"]>[0] = () => {}
   const host: Host = { ...browserHost, notify, onNavigate: (cb) => ((navigate = cb), () => {}) }
   render(<App appData={{ ...createMemoryAppData(NOW), events: stream.events }} host={host} />)
-  await screen.findByRole("button", { name: /^Bandeja/ })
+  await screen.findByRole("button", { name: /^Bandeja$/ })
 
   stream.push(opened(1, "review_note", "Una nota"))
   stream.push(opened(2, "gate", "¿Publico el PR?"))

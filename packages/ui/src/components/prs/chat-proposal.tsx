@@ -86,7 +86,7 @@ export function ChatProposalCard(props: ProposalCardProps) {
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
-        <section aria-labelledby={headingId} className="min-w-0 space-y-3 rounded-lg border bg-card p-4 text-sm">
+        <section aria-labelledby={headingId} className="min-w-0 space-y-3 rounded-lg border bg-card p-3 text-sm wrap-anywhere lg:p-4">
           <header className="flex flex-wrap items-center justify-between gap-2">
             <h3 id={headingId} className="font-medium">Propuesta {proposal.rev}</h3>
             <Pill hint={status.hint} className={status.className}>{status.label}</Pill>

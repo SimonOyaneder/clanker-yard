@@ -32,8 +32,8 @@ export function RolesPills({ roles, max = roles.length }: { roles: string[]; max
   return (
     <>
       {shown.map((role) => (
-        <Pill key={role} className={tone.neutral} hint={`Solo entra al brief del rol ${role}.`}>
-          {role}
+        <Pill key={role} className={`${tone.neutral} min-w-0 max-w-full`} hint={`Solo entra al brief del rol ${role}.`}>
+          <span className="truncate">{role}</span>
         </Pill>
       ))}
       {roles.length > shown.length ? (

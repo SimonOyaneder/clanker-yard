@@ -50,7 +50,7 @@ export function RoleForm({ def, onSaved, onCancel }: Props) {
           </Label>
         </div>
         {draft.allTools ? null : (
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-3 @sm:grid-cols-2">
             <div className="flex flex-col gap-1">
               <Label htmlFor="role-allow" className="text-xs">
                 Solo estas (una por línea)

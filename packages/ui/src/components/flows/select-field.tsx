@@ -18,7 +18,7 @@ export function SelectField({ label, value, options, onChange }: Props) {
       aria-label={label}
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className={cn("h-8 w-full rounded-md border border-input bg-transparent px-2 text-[13px] shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30 dark:[&>option]:bg-background")}
+      className={cn("h-8 w-full min-w-0 rounded-md border border-input bg-transparent px-2 text-[13px] shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 max-lg:min-h-9 dark:bg-input/30 dark:[&>option]:bg-background")}
     >
       {known ? null : <option value={value}>{value}</option>}
       {options.map((o) => (

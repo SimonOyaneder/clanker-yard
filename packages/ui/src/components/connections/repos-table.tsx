@@ -1,5 +1,5 @@
 import type { Repo } from "@clanker/api"
-import { Copy, FlaskConical, FolderGit2, FolderOpen, Loader2, Plus } from "lucide-react"
+import { Copy, Ellipsis, FlaskConical, FolderGit2, FolderOpen, Loader2, Plus } from "lucide-react"
 import { type FormEvent, useState } from "react"
 import { toast } from "sonner"
 import { useAppData, type RepoRow } from "@/app-data"
@@ -7,6 +7,7 @@ import { Ago, Hint, Pill, SectionTitle } from "@/components/common"
 import { Button } from "@/components/ui/button"
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -66,11 +67,11 @@ export function ReposTable({ rows, onTest, onAdded }: Props) {
   const add = () => (host.pickDirectory ? void pickAndRegister() : typePath())
 
   return (
-    <section aria-label="Repos" className="flex flex-col gap-2">
+    <section aria-label="Repos" className="@container flex min-w-0 flex-col gap-2">
       <SectionTitle
         count={rows.length}
         aside={
-          <span className="flex items-center gap-2">
+          <span className="flex flex-wrap items-center justify-end gap-1 sm:gap-2 *:max-lg:min-h-9">
             {host.pickDirectory ? (
               <Button size="xs" variant="link" onClick={typePath}>
                 Escribir la ruta
@@ -94,8 +95,8 @@ export function ReposTable({ rows, onTest, onAdded }: Props) {
         </div>
       ) : (
         <div className="overflow-hidden rounded-lg border bg-card">
-          <Table className="text-[13px]">
-            <TableHeader>
+          <Table role="table" className="text-[13px] @max-xl:block">
+            <TableHeader role="rowgroup" className="@max-xl:sr-only">
               <TableRow className="hover:bg-transparent">
                 <TableHead className="h-8 pl-4">Repo</TableHead>
                 <TableHead className="h-8">Receta</TableHead>
@@ -105,33 +106,41 @@ export function ReposTable({ rows, onTest, onAdded }: Props) {
                 </TableHead>
               </TableRow>
             </TableHeader>
-            <TableBody>
+            <TableBody role="rowgroup" className="@max-xl:block">
               {rows.map((row) => (
                 <ContextMenu key={row.repo.id}>
                   <ContextMenuTrigger asChild>
-                    <TableRow className="h-12">
-                      <TableCell className="pl-4">
+                    <TableRow role="row" className="h-12 @max-xl:grid @max-xl:h-auto @max-xl:grid-cols-2 @max-xl:gap-2 @max-xl:p-3">
+                      <TableCell role="cell" className="pl-4 @max-xl:col-span-2 @max-xl:p-0 @max-xl:whitespace-normal">
                         <div className="flex min-w-0 flex-col">
-                          <span className="font-medium">{row.repo.name}</span>
-                          <span className="max-w-[420px] truncate font-mono text-[11.5px] text-muted-foreground" title={row.repo.path}>
+                          <span className="font-medium @max-xl:[overflow-wrap:anywhere]">{row.repo.name}</span>
+                          <span className="font-mono text-[11.5px] text-muted-foreground @max-xl:[overflow-wrap:anywhere] @xl:max-w-48 @xl:truncate @3xl:max-w-[420px]" title={row.repo.path}>
                             {row.repo.path}
                           </span>
                         </div>
                       </TableCell>
-                      <TableCell>
+                      <TableCell role="cell" className="min-w-0 @max-xl:p-0 @max-xl:align-top">
+                        <span aria-hidden className="mb-1 block text-xs text-muted-foreground @xl:hidden">Receta</span>
                         {row.recipe.status === "invalid" ? (
-                          <Pill className={tone.red} hint={`La receta no es válida: ${row.recipe.message}`}>
-                            inválida
-                          </Pill>
+                          <>
+                            <Pill className={tone.red} hint={`La receta no es válida: ${row.recipe.message}`}>
+                              inválida
+                            </Pill>
+                            <details className="mt-1 text-xs whitespace-normal wrap-anywhere @xl:hidden">
+                              <summary className="min-h-6 cursor-pointer" aria-label={`Ver error de receta de ${row.repo.name}`}>Ver error</summary>
+                              <p className="text-destructive">{row.recipe.message}</p>
+                            </details>
+                          </>
                         ) : (
                           <Pill className={RECIPE[row.recipe.status].tone} hint={RECIPE[row.recipe.status].hint}>
                             {RECIPE[row.recipe.status].label}
                           </Pill>
                         )}
                       </TableCell>
-                      <TableCell>
+                      <TableCell role="cell" className="@max-xl:p-0">
+                        <span aria-hidden className="mb-1 block text-xs text-muted-foreground @xl:hidden">Última prueba</span>
                         {row.lastTest ? (
-                          <span className="flex items-center gap-2">
+                          <span className="flex flex-wrap items-center gap-1 @xl:gap-2">
                             <Pill className={row.lastTest.ok ? tone.green : tone.red} hint={row.lastTest.ok ? "La receta corrió completa." : "Un comando de la receta falló."}>
                               {row.lastTest.ok ? "ok" : "falló"}
                             </Pill>
@@ -141,14 +150,31 @@ export function ReposTable({ rows, onTest, onAdded }: Props) {
                           <span className="text-xs text-muted-foreground">sin pruebas</span>
                         )}
                       </TableCell>
-                      <TableCell className="pr-4 text-right">
+                      <TableCell role="cell" className="pr-4 text-right @max-xl:col-span-2 @max-xl:flex @max-xl:items-center @max-xl:justify-between @max-xl:gap-2 @max-xl:p-0">
                         <Hint label={row.recipe.status === "found" ? "Corre la receta en un worktree desechable" : "Sin una receta válida no hay nada que probar"} side="left">
                           <span className="inline-flex">
-                            <Button size="xs" variant="outline" disabled={row.recipe.status !== "found"} onClick={() => onTest(row.repo)}>
+                            <Button size="xs" variant="outline" className="max-lg:min-h-9" disabled={row.recipe.status !== "found"} onClick={() => onTest(row.repo)}>
                               <FlaskConical /> Probar receta
                             </Button>
                           </span>
                         </Hint>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button size="icon-sm" variant="ghost" className="size-9 @xl:hidden @xl:pointer-coarse:ml-2 @xl:pointer-coarse:inline-flex" aria-label={`Más acciones de ${row.repo.name}`}>
+                              <Ellipsis />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            {host.openInEditor ? (
+                              <DropdownMenuItem onSelect={() => host.openInEditor?.(row.repo.path)}>
+                                <FolderGit2 /> Abrir en el editor
+                              </DropdownMenuItem>
+                            ) : null}
+                            <DropdownMenuItem onSelect={() => copy(row.repo.path, "la ruta del repo")}>
+                              <Copy /> Copiar ruta
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </TableCell>
                     </TableRow>
                   </ContextMenuTrigger>
@@ -209,7 +235,7 @@ function AddRepoDialog({ state, onClose, onRegister, onPick }: DialogProps) {
 
   return (
     <Dialog open={state !== null} onOpenChange={(open) => (open ? undefined : onClose())}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="wrap-anywhere sm:max-w-md">
         <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-4">
           <DialogHeader>
             <DialogTitle>Agregar repo</DialogTitle>

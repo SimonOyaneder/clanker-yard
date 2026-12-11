@@ -88,42 +88,44 @@ function YardWeb() {
 
   if (screen === "connected") return <App appData={appData} host={browserHost} />
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-4 p-6">
-      <h1 className="text-2xl font-semibold">Clanker Yard</h1>
-      {screen === "checking" && <p role="status">Conectando con el servidor…</p>}
-      {screen === "unavailable" && (
-        <>
-          <p role="alert">No se pudo conectar con el servidor.</p>
-          <Button className="self-start" onClick={() => window.location.reload()}>Reintentar</Button>
-        </>
-      )}
-      {screen === "pair" && (
-        <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void pair() }}>
-          <div className="space-y-2">
-            <Label htmlFor="device-name">Nombre de este navegador</Label>
-            <Input id="device-name" className="text-foreground" value={name} maxLength={60} disabled={waiting} onChange={(event) => setName(event.target.value)} />
-          </div>
-          {waiting ? (
-            <>
-              <div role="status" className="space-y-2 text-sm">
-                {code ? (
-                  <>
-                    <p>Aprueba el código en Ajustes &gt; Dispositivos desde la app, o ejecuta este comando en el servidor:</p>
-                    <code className="block rounded-md border bg-muted px-3 py-2">{pairCommand(code)}</code>
-                    <p>Esperando la aprobación…</p>
-                  </>
-                ) : <p>Solicitando un código…</p>}
-              </div>
-              <Button type="button" variant="outline" onClick={() => {
-                attempt.current?.abort()
-                setWaiting(false)
-                setCode(undefined)
-              }}>Cancelar</Button>
-            </>
-          ) : <Button type="submit" disabled={!name.trim()}>Emparejar navegador</Button>}
-          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        </form>
-      )}
+    <main className="mx-auto flex h-full max-w-md flex-col overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6">
+      <div className="my-auto space-y-4">
+        <h1 className="text-2xl font-semibold">Clanker Yard</h1>
+        {screen === "checking" && <p role="status">Conectando con el servidor…</p>}
+        {screen === "unavailable" && (
+          <>
+            <p role="alert">No se pudo conectar con el servidor.</p>
+            <Button className="min-h-11" onClick={() => window.location.reload()}>Reintentar</Button>
+          </>
+        )}
+        {screen === "pair" && (
+          <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void pair() }}>
+            <div className="space-y-2">
+              <Label htmlFor="device-name">Nombre de este navegador</Label>
+              <Input id="device-name" className="min-h-11 text-foreground" value={name} maxLength={60} disabled={waiting} onChange={(event) => setName(event.target.value)} />
+            </div>
+            {waiting ? (
+              <>
+                <div role="status" className="space-y-2 text-sm">
+                  {code ? (
+                    <>
+                      <p>Aprueba el código en Ajustes &gt; Dispositivos desde la app, o ejecuta este comando en el servidor:</p>
+                      <code className="block rounded-md border bg-muted px-3 py-2 break-all select-all">{pairCommand(code)}</code>
+                      <p>Esperando la aprobación…</p>
+                    </>
+                  ) : <p>Solicitando un código…</p>}
+                </div>
+                <Button type="button" variant="outline" className="min-h-11" onClick={() => {
+                  attempt.current?.abort()
+                  setWaiting(false)
+                  setCode(undefined)
+                }}>Cancelar</Button>
+              </>
+            ) : <Button type="submit" className="min-h-11" disabled={!name.trim()}>Emparejar navegador</Button>}
+            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          </form>
+        )}
+      </div>
     </main>
   )
 }

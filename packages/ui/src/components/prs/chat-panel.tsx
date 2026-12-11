@@ -72,9 +72,9 @@ export function ChatPanel({ controller, pr, prChildren = [], onOpenRun }: { cont
   const chat = snapshot?.chat
 
   return (
-    <section aria-label="Chat del PR" className="flex h-full min-h-0 flex-col bg-background">
-      <header className="flex flex-none flex-col gap-2 border-b px-4 py-3">
-        <div className="flex items-center gap-2">
+    <section aria-label="Chat del PR" className="flex h-full min-h-0 min-w-0 flex-col bg-background">
+      <header className="flex flex-none flex-col gap-2 border-b px-4 py-3 max-lg:landscape:flex-row max-lg:landscape:items-center max-lg:landscape:px-3 max-lg:landscape:py-1">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
           <MessageSquare className="size-4 text-muted-foreground" />
           <h2 className="text-sm font-semibold">Chat del PR</h2>
           <DropdownMenu>
@@ -91,11 +91,11 @@ export function ChatPanel({ controller, pr, prChildren = [], onOpenRun }: { cont
             </DropdownMenuContent>
           </DropdownMenu>
           <Hint label="Plegar chat" keys={CHAT_KEYS.toggle}>
-            <Button size="icon-sm" variant="ghost" onClick={controller.toggle} aria-label="Plegar chat"><PanelRightClose /></Button>
+            <Button size="icon-sm" variant="ghost" className="size-10 lg:size-8" onClick={controller.toggle} aria-label="Plegar chat"><PanelRightClose /></Button>
           </Hint>
         </div>
         {chat ? (
-          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground max-lg:landscape:max-w-1/2">
             <RuntimePicker controller={controller} options={controller.runtimeOptions} />
             <Hint label="Lo que llevan gastado los turnos de este chat.">
               <span className="ml-auto tabular-nums">{costUsd(chat.costMicros)}</span>
@@ -103,7 +103,7 @@ export function ChatPanel({ controller, pr, prChildren = [], onOpenRun }: { cont
           </div>
         ) : null}
       </header>
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4" aria-label="Conversación">
+      <div className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto px-3 py-4 wrap-anywhere lg:px-4" aria-label="Conversación">
         {!snapshot && !controller.error ? <Skeleton className="h-20 w-full" /> : null}
         {snapshot?.messages.length === 0 ? (
           <div className="flex flex-col gap-3 py-6">
@@ -147,12 +147,12 @@ export function ChatPanel({ controller, pr, prChildren = [], onOpenRun }: { cont
           {!snapshot ? <Button size="sm" variant="outline" onClick={controller.reload}>Reintentar</Button> : null}
         </div>
       ) : null}
-      <form className="flex flex-none flex-col gap-2 border-t p-4" onSubmit={(event) => {
+      <form className="flex max-h-[45%] flex-none flex-col gap-2 overflow-y-auto border-t p-3 wrap-anywhere max-lg:landscape:grid max-lg:landscape:grid-cols-[minmax(0,1fr)_auto] max-lg:landscape:items-end max-lg:landscape:py-2 lg:max-h-none lg:p-4" onSubmit={(event) => {
         event.preventDefault()
         if (!actions.send.reason) actions.send.run()
       }}>
         {refs.length ? (
-          <ul aria-label="Citas del próximo mensaje" className="flex flex-wrap gap-1">
+          <ul aria-label="Citas del próximo mensaje" className="col-span-full flex flex-wrap gap-1 max-lg:landscape:max-h-10 max-lg:landscape:overflow-y-auto">
             {refs.map((ref, i) => (
               <li key={i} className="flex items-center gap-1 rounded-md border bg-muted px-2 py-0.5 font-mono text-[11px]">
                 <Quote className="size-3 text-muted-foreground" />{refLabel(ref)}
@@ -163,7 +163,7 @@ export function ChatPanel({ controller, pr, prChildren = [], onOpenRun }: { cont
         ) : null}
         <label htmlFor="pr-chat-message" className="sr-only">Mensaje para el chat</label>
         <Textarea ref={controller.composer} id="pr-chat-message" placeholder={chat?.busy ? "El agente está respondiendo… Esc lo interrumpe." : "Pregunta o pide un cambio…"} value={text} onChange={(event) => setText(event.target.value)}
-          className="min-h-20 resize-none" onKeyDown={(event) => {
+          className="min-h-20 resize-none max-lg:landscape:h-11 max-lg:landscape:min-h-11" onKeyDown={(event) => {
             if ((event.metaKey || event.ctrlKey) && !event.shiftKey && event.key === "Enter" && !event.nativeEvent.isComposing) {
               event.preventDefault()
               if (!actions.send.reason) actions.send.run()
@@ -173,8 +173,8 @@ export function ChatPanel({ controller, pr, prChildren = [], onOpenRun }: { cont
               if (!actions.interrupt.reason) actions.interrupt.run()
             }
           }} />
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-xs text-muted-foreground">⌘Enter envía · Esc interrumpe · {CHAT_KEYS.cite} cita las líneas marcadas del diff</p>
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 lg:flex-nowrap lg:justify-between">
+          <p className="hidden text-xs text-muted-foreground lg:block">⌘Enter envía · Esc interrumpe · {CHAT_KEYS.cite} cita las líneas marcadas del diff</p>
           {chat?.busy ? <ChatActionButton action={actions.interrupt}><Square /> Interrumpir turno</ChatActionButton> : <ChatActionButton action={actions.send}><Send /> Enviar mensaje</ChatActionButton>}
         </div>
       </form>
@@ -225,7 +225,7 @@ function RuntimePicker({ controller, options }: { controller: PrChatController; 
           const [r, m] = next.split("|") as [RuntimeOptions["id"], string]
           controller.setChoice(r === chat.runtime && m === chat.model ? null : { runtime: r, model: m })
         }}>
-          <SelectTrigger size="sm" className="h-7 max-w-64 font-mono text-xs" aria-label="Runtime y modelo del chat">
+          <SelectTrigger size="sm" className="h-7 min-w-0 max-w-64 font-mono text-xs max-lg:landscape:max-w-full" aria-label="Runtime y modelo del chat">
             <SelectValue>{runtime} · {model}</SelectValue>
           </SelectTrigger>
           <SelectContent>

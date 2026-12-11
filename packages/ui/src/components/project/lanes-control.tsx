@@ -16,12 +16,12 @@ export function LanesControl({ lanes }: { lanes: Lanes }) {
     <Popover>
       <Hint label="Cambiar la capacidad de los carriles">
         <PopoverTrigger asChild>
-          <Button size="icon-sm" variant="ghost" aria-label="Cambiar la capacidad de los carriles" className="absolute top-1.5 right-1.5 size-6 text-muted-foreground">
+          <Button size="icon-sm" variant="ghost" aria-label="Cambiar la capacidad de los carriles" className="absolute top-0 right-0 size-10 text-muted-foreground lg:top-1.5 lg:right-1.5 lg:size-6">
             <SlidersHorizontal />
           </Button>
         </PopoverTrigger>
       </Hint>
-      <PopoverContent align="end" className="flex w-80 flex-col gap-3">
+      <PopoverContent align="end" className="flex w-80 max-w-(--radix-popover-content-available-width) flex-col gap-3">
         <div className="flex flex-col gap-1">
           <h3 className="text-[13px] font-medium">Capacidad de los carriles</h3>
           <p className="text-xs text-pretty text-muted-foreground">
@@ -48,7 +48,7 @@ export function LaneStepper({ lane, usage }: { lane: Lane; usage: Lanes[Lane] })
           <span className="text-[13px]">{LANE_NAME[lane]}</span>
           <span className="text-xs text-muted-foreground tabular-nums">en uso: {usage.active}</span>
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1 max-lg:[&_button]:size-10">
           <Button size="icon-sm" variant="outline" aria-label={`Bajar la capacidad del ${name}`} disabled={usage.capacity <= 1} onClick={() => set(usage.capacity - 1)}>
             <Minus />
           </Button>

@@ -71,16 +71,18 @@ export function ProjectFrame({ project, tab, onTab, children }: { project: Clank
     </button>
   )
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex min-w-0 flex-col gap-6">
       <header className="flex flex-col gap-2">
         <div className="flex items-center gap-2.5">
-          <h1 className="text-lg font-semibold">{project.name}</h1>
-          <Pill className={status.tone} hint={status.hint}>
-            {status.label}
-          </Pill>
+          <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+            <h1 className="text-lg font-semibold wrap-anywhere">{project.name}</h1>
+            <Pill className={status.tone} hint={status.hint}>
+              {status.label}
+            </Pill>
+          </div>
           <ProjectActions project={project} />
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5 max-lg:[&>span]:h-auto max-lg:[&>span]:max-w-full max-lg:[&>span]:wrap-anywhere max-lg:[&>span]:whitespace-normal">
           <Pill className={tone.neutral} hint={`Flujo con que corre una issue si no se pide otro${project.defaultFlowId ? ` (${project.defaultFlowId})` : ""}.`}>
             flujo: {flow ? defName(flow) : (project.defaultFlowId ?? choose("sin flujo"))}
           </Pill>
@@ -100,7 +102,7 @@ export function ProjectFrame({ project, tab, onTab, children }: { project: Clank
       </header>
 
       <Tabs value={tab} onValueChange={(value) => onTab(value as ProjectTab)} className="-mt-3 gap-0">
-        <TabsList variant="line" aria-label="Vistas del proyecto" className="h-8 border-b">
+         <TabsList variant="line" aria-label="Vistas del proyecto" className="border-b group-data-[orientation=horizontal]/tabs:h-11 max-lg:w-full lg:group-data-[orientation=horizontal]/tabs:h-8 [&_[aria-selected=true]]:text-foreground [&_[aria-selected=true]]:after:opacity-100">
           <Hint label="Qué corre, qué espera a una persona y qué viene" keys="⇧⌘1">
             <TabsTrigger value="operation">Operación</TabsTrigger>
           </Hint>
@@ -189,16 +191,16 @@ export function ProjectView({ project, runs, issues, queue, queueError, decision
 // Un proyecto viejo que guardó el nombre de su proyecto de Linear en vez del id: sin elegirlo de nuevo no hay cola.
 function PickTrackerProject({ project, onPick }: { project: ClankerProject; onPick: () => void }) {
   return (
-    <div role="alert" className="flex items-start gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2.5">
+    <div role="alert" className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 lg:flex">
       <ListTodo className="mt-0.5 size-4 flex-none text-amber-700 dark:text-amber-300" />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="font-medium">Elige de qué proyecto de Linear salen las issues</span>
-        <span className="text-muted-foreground">
+        <span className="wrap-anywhere text-muted-foreground">
           Este proyecto guardó «{project.trackerRef}», que no es un proyecto de Linear (los proyectos creados antes de elegirlo de una lista guardaban el nombre). Hasta
           que lo elijas de nuevo no se leen issues ni se lanzan corridas nuevas; las que ya corren siguen.
         </span>
       </div>
-      <Button size="sm" onClick={onPick}>
+      <Button size="sm" className="col-start-2 min-h-10 justify-self-start max-lg:h-auto max-lg:whitespace-normal lg:min-h-0" onClick={onPick}>
         Elegir el proyecto de Linear
       </Button>
     </div>
@@ -222,24 +224,30 @@ function ProjectActions({ project }: { project: ClankerProject }) {
   const leaving = useRef(false)
   if (project.status === "archived") return null
   const pausing = project.status === "active"
+  const developmentLabel = pausing ? "Pausar desarrollo" : "Reanudar desarrollo"
+  const maintenanceLabel = project.maintenancePaused ? "Reanudar mantenimiento" : "Pausar mantenimiento"
+  const DevelopmentIcon = pausing ? Pause : Play
+  const MaintenanceIcon = project.maintenancePaused ? Play : Pause
+  const toggleDevelopment = () => (pausing ? commands.pauseProject(project) : commands.resumeProject(project))
+  const toggleMaintenance = () => void actions.toggleMaintenance(project)
   return (
-    <div className="ml-auto flex items-center gap-1.5">
+    <div className="ml-auto flex shrink-0 items-center gap-1.5">
       <Hint label={pausing ? "Deja de lanzar issues de este proyecto. Lo que ya corre, y los demás proyectos, siguen" : "Vuelve a lanzar las issues de la cola"} keys="⇧⌘Y">
-        <Button size="sm" variant={pausing ? "outline" : "default"} onClick={() => (pausing ? commands.pauseProject(project) : commands.resumeProject(project))}>
-          {pausing ? <Pause /> : <Play />}
-          {pausing ? "Pausar desarrollo" : "Reanudar desarrollo"}
+        <Button size="sm" variant={pausing ? "outline" : "default"} className="max-lg:hidden" onClick={toggleDevelopment}>
+          <DevelopmentIcon />
+          {developmentLabel}
         </Button>
       </Hint>
       <Hint label={project.maintenancePaused ? "Vuelve a admitir las corridas de mantenimiento de este proyecto" : "Las nuevas corridas de mantenimiento de este proyecto esperan en cola. Las que ya empezaron siguen"} keys="⇧⌘U">
-        <Button size="sm" variant={project.maintenancePaused ? "default" : "outline"} onClick={() => void actions.toggleMaintenance(project)}>
-          {project.maintenancePaused ? <Play /> : <Pause />}
-          {project.maintenancePaused ? "Reanudar mantenimiento" : "Pausar mantenimiento"}
+        <Button size="sm" variant={project.maintenancePaused ? "default" : "outline"} className="max-lg:hidden" onClick={toggleMaintenance}>
+          <MaintenanceIcon />
+          {maintenanceLabel}
         </Button>
       </Hint>
       <DropdownMenu>
         <Hint label="Más acciones del proyecto">
           <DropdownMenuTrigger asChild>
-            <Button size="icon-sm" variant="ghost" aria-label="Más acciones del proyecto">
+            <Button size="icon-sm" variant="ghost" className="max-lg:size-11" aria-label="Más acciones del proyecto">
               <Ellipsis />
             </Button>
           </DropdownMenuTrigger>
@@ -250,6 +258,12 @@ function ProjectActions({ project }: { project: ClankerProject }) {
             e.preventDefault()
           }}
         >
+          <DropdownMenuItem className="min-h-11 lg:hidden" onSelect={toggleDevelopment}>
+            <DevelopmentIcon /> {developmentLabel}
+          </DropdownMenuItem>
+          <DropdownMenuItem className="min-h-11 lg:hidden" onSelect={toggleMaintenance}>
+            <MaintenanceIcon /> {maintenanceLabel}
+          </DropdownMenuItem>
           <DropdownMenuItem
             onSelect={() => {
               leaving.current = true
@@ -286,7 +300,7 @@ function EmptyProject({ project }: { project: ClankerProject }) {
           ? "Una corrida lanza el flujo del proyecto sobre una issue. Las issues del tracker local se crean por la API; cuando haya, aparecen en la cola y se corren desde acá."
           : `Una corrida lanza el flujo del proyecto sobre una issue. ${emptyQueue(project)}`}
       </p>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap justify-center gap-2">
         <Button variant="outline" size="sm" onClick={actions.refresh}>
           Actualizar
         </Button>
@@ -335,17 +349,17 @@ function RunRow({ run, subject, project }: { run: Run; subject: SubjectLabel; pr
     <li className="border-b last:border-b-0">
       <ContextMenu>
         <ContextMenuTrigger asChild>
-          <button type="button" onClick={open} className="flex h-9 w-full items-center gap-3 px-3 text-left hover:bg-accent/60">
+          <button type="button" onClick={open} className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-left hover:bg-accent/60 lg:h-9 lg:flex-nowrap lg:py-0">
             <RunStatusIcon run={run} />
             <span className="w-20 flex-none truncate font-mono text-xs text-muted-foreground">{subject.key}</span>
-            <span className="min-w-0 flex-1 truncate">{subject.title}</span>
-            <Pill className={tone.neutral} hint={`Flujo ${run.flow.slug}, versión ${run.flow.version}. La corrida sigue con esa versión aunque el flujo cambie.`}>
+            <span className="min-w-0 basis-full wrap-anywhere max-lg:order-first lg:flex-1 lg:truncate">{subject.title}</span>
+            <Pill className={`${tone.neutral} max-lg:h-auto max-lg:max-w-full max-lg:wrap-anywhere max-lg:whitespace-normal`} hint={`Flujo ${run.flow.slug}, versión ${run.flow.version}. La corrida sigue con esa versión aunque el flujo cambie.`}>
               {run.flow.slug} v{run.flow.version}
             </Pill>
             <RunStatusPill run={run} />
-            <span className="w-20 flex-none text-right text-xs text-muted-foreground tabular-nums">{run.endedAt === null ? <Elapsed since={run.startedAt} /> : elapsed(run.endedAt - run.startedAt)}</span>
-            <span className="w-16 flex-none text-right text-xs tabular-nums">{costUsd(run.costMicros)}</span>
-            <Ago at={run.startedAt} className="w-20 flex-none text-right text-xs text-muted-foreground" />
+            <span className="flex-none text-right text-xs text-muted-foreground tabular-nums lg:w-20">{run.endedAt === null ? <Elapsed since={run.startedAt} /> : elapsed(run.endedAt - run.startedAt)}</span>
+            <span className="flex-none text-right text-xs tabular-nums lg:w-16">{costUsd(run.costMicros)}</span>
+            <Ago at={run.startedAt} className="flex-none text-right text-xs text-muted-foreground lg:w-20" />
           </button>
         </ContextMenuTrigger>
         <ContextMenuContent className="w-52">

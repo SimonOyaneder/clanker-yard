@@ -1,5 +1,8 @@
+import { Ellipsis } from "lucide-react"
 import { type ReactNode, useEffect } from "react"
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger } from "@/components/ui/context-menu"
+import { Button } from "@/components/ui/button"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { isTypingTarget } from "@/lib/keys"
 import { whyNotMerge } from "@/lib/prs/pr-commands"
 import { branchOf, type OpenPr } from "@/lib/prs/prs"
@@ -38,62 +41,90 @@ export function usePrShortcuts() {
 /** El menú contextual de un PR (tarjeta del grafo y fila de la lista): lo que se puede abrir, pedirle al core y copiar. */
 export function PrContextMenu({ pr, children }: { pr: OpenPr; children: ReactNode }) {
   const commands = usePrActions()
-  const caps = commands.caps(pr)
-  const blocked = pr.local ? undefined : whyNotMerge(pr)
   return (
     <ContextMenu onOpenChange={(open) => open && commands.select(pr.id)}>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
       {/* El menú está dentro del nodo del grafo: sin esto, el click en un ítem también abre el PR (`onNodeClick`). */}
       <ContextMenuContent className="w-64" onClick={(e) => e.stopPropagation()}>
-        <ContextMenuItem onSelect={() => commands.view(pr)}>
-          Ver PR <ContextMenuShortcut>{PR_KEYS.view}</ContextMenuShortcut>
-        </ContextMenuItem>
-        {caps.chat ? (
-          <ContextMenuItem onSelect={() => commands.chat(pr)}>
-            Chatear sobre este PR <ContextMenuShortcut>{PR_KEYS.chat}</ContextMenuShortcut>
-          </ContextMenuItem>
-        ) : null}
-        {!pr.local ? (
-          <ContextMenuItem onSelect={() => commands.openGithub(pr)}>
-            Abrir PR en GitHub <ContextMenuShortcut>{PR_KEYS.openGithub}</ContextMenuShortcut>
-          </ContextMenuItem>
-        ) : null}
-        {pr.local && caps.publishLocal ? (
-          <ContextMenuItem onSelect={() => commands.publishLocal(pr)}>
-            Publicar ahora <ContextMenuShortcut>{PR_KEYS.publishLocal}</ContextMenuShortcut>
-          </ContextMenuItem>
-        ) : null}
-        {pr.runId !== null ? (
-          <ContextMenuItem onSelect={() => commands.openRun(pr)}>
-            Ver corrida <ContextMenuShortcut>{PR_KEYS.run}</ContextMenuShortcut>
-          </ContextMenuItem>
-        ) : null}
-        {!pr.local ? (
-          <>
-            <ContextMenuSeparator />
-            <ContextMenuItem disabled={caps.merge === null} onSelect={() => commands.merge(pr)} title={blocked}>
-              {caps.merge === "button" ? "Mergear en GitHub" : "Mergear…"}
-              <ContextMenuShortcut>{PR_KEYS.merge}</ContextMenuShortcut>
-            </ContextMenuItem>
-            {caps.requestReview ? (
-              <ContextMenuItem onSelect={() => commands.requestReview(pr)}>
-                Pedir review del bot <ContextMenuShortcut>{PR_KEYS.requestReview}</ContextMenuShortcut>
-              </ContextMenuItem>
-            ) : null}
-            {caps.rebase ? (
-              <ContextMenuItem onSelect={() => commands.rebase(pr)}>
-                Rebasear <ContextMenuShortcut>{PR_KEYS.rebase}</ContextMenuShortcut>
-              </ContextMenuItem>
-            ) : null}
-            <ContextMenuItem onSelect={() => commands.toggleHold(pr)}>
-              {pr.state.hold ? "Quitar hold" : "Marcar hold (no mergear nunca)"} <ContextMenuShortcut>{PR_KEYS.hold}</ContextMenuShortcut>
-            </ContextMenuItem>
-            <ContextMenuSeparator />
-            <ContextMenuItem onSelect={() => copy(pr.state.url, "el link")}>Copiar link</ContextMenuItem>
-          </>
-        ) : null}
-        <ContextMenuItem onSelect={() => copy(branchOf(pr), "la branch")}>Copiar branch</ContextMenuItem>
+        <PrMenuItems pr={pr} />
       </ContextMenuContent>
     </ContextMenu>
+  )
+}
+
+export function PrActionsMenu({ pr }: { pr: OpenPr }) {
+  const commands = usePrActions()
+  return (
+    <DropdownMenu onOpenChange={(open) => open && commands.select(pr.id)}>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" size="icon" variant="ghost" className="nodrag nopan size-10 flex-none" aria-label="Más acciones del PR" onClick={(event) => event.stopPropagation()}>
+          <Ellipsis />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-64" onClick={(event) => event.stopPropagation()}>
+        <PrMenuItems pr={pr} dropdown />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+function PrMenuItems({ pr, dropdown = false }: { pr: OpenPr; dropdown?: boolean }) {
+  const commands = usePrActions()
+  const caps = commands.caps(pr)
+  const blocked = pr.local ? undefined : whyNotMerge(pr)
+  const Item = dropdown ? DropdownMenuItem : ContextMenuItem
+  const Separator = dropdown ? DropdownMenuSeparator : ContextMenuSeparator
+  const Shortcut = dropdown ? DropdownMenuShortcut : ContextMenuShortcut
+  return (
+    <>
+      <Item onSelect={() => commands.view(pr)}>
+        Ver PR <Shortcut>{PR_KEYS.view}</Shortcut>
+      </Item>
+      {caps.chat ? (
+        <Item onSelect={() => commands.chat(pr)}>
+          Chatear sobre este PR <Shortcut>{PR_KEYS.chat}</Shortcut>
+        </Item>
+      ) : null}
+      {!pr.local ? (
+        <Item onSelect={() => commands.openGithub(pr)}>
+          Abrir PR en GitHub <Shortcut>{PR_KEYS.openGithub}</Shortcut>
+        </Item>
+      ) : null}
+      {pr.local && caps.publishLocal ? (
+        <Item onSelect={() => commands.publishLocal(pr)}>
+          Publicar ahora <Shortcut>{PR_KEYS.publishLocal}</Shortcut>
+        </Item>
+      ) : null}
+      {pr.runId !== null ? (
+        <Item onSelect={() => commands.openRun(pr)}>
+          Ver corrida <Shortcut>{PR_KEYS.run}</Shortcut>
+        </Item>
+      ) : null}
+      {!pr.local ? (
+        <>
+          <Separator />
+          <Item disabled={caps.merge === null} onSelect={() => commands.merge(pr)} title={blocked}>
+            {caps.merge === "button" ? "Mergear en GitHub" : "Mergear…"}
+            <Shortcut>{PR_KEYS.merge}</Shortcut>
+          </Item>
+          {caps.requestReview ? (
+            <Item onSelect={() => commands.requestReview(pr)}>
+              Pedir review del bot <Shortcut>{PR_KEYS.requestReview}</Shortcut>
+            </Item>
+          ) : null}
+          {caps.rebase ? (
+            <Item onSelect={() => commands.rebase(pr)}>
+              Rebasear <Shortcut>{PR_KEYS.rebase}</Shortcut>
+            </Item>
+          ) : null}
+          <Item onSelect={() => commands.toggleHold(pr)}>
+            {pr.state.hold ? "Quitar hold" : "Marcar hold (no mergear nunca)"} <Shortcut>{PR_KEYS.hold}</Shortcut>
+          </Item>
+          <Separator />
+          <Item onSelect={() => copy(pr.state.url, "el link")}>Copiar link</Item>
+        </>
+      ) : null}
+      <Item onSelect={() => copy(branchOf(pr), "la branch")}>Copiar branch</Item>
+    </>
   )
 }

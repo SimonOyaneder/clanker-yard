@@ -93,7 +93,7 @@ function WorkspaceCard({ connection, login, projects, accounts, onChanged }: { c
         {login.pending ? (
           <div className="flex flex-col gap-1.5">
             <p>Esperando que apruebes en el navegador. Al aprobar, la cuenta aparece acá sola.</p>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2 *:max-lg:min-h-9">
               <Button size="xs" variant="outline" onClick={() => login.pending && host.openExternal(login.pending.url)}>
                 <ExternalLink /> Abrir de nuevo
               </Button>

@@ -1,5 +1,5 @@
 import type { AgentSessionId, RunDetail, Step, StepRunId } from "@clanker/api"
-import { ChevronDown, MessageSquarePlus, RotateCcw, Square, X, Zap } from "lucide-react"
+import { ArrowLeft, ChevronDown, MessageSquarePlus, RotateCcw, Square, X, Zap } from "lucide-react"
 import { useCallback, useState } from "react"
 import { toast } from "sonner"
 import { useAppData } from "@/app-data"
@@ -86,19 +86,20 @@ export function StepPanel({ run, shape, node, tab, onTab, onClose }: Props) {
   const caps = stepCaps(run, shape, node.id, steps.at(-1))
 
   return (
-    <section aria-label={`Panel del paso ${node.label}`} className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border bg-card">
+    <section aria-label={`Panel del paso ${node.label}`} className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border bg-card">
       <header className="flex flex-col gap-1.5 border-b px-3 py-2.5">
-        <div className="flex items-center gap-2">
-          <h2 className="min-w-0 truncate font-mono text-[13px] font-medium">{node.label}</h2>
+        <Button variant="ghost" size="sm" className="h-10 self-start lg:hidden" onClick={onClose}><ArrowLeft /> Volver a la corrida</Button>
+        <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
+          <h2 className="min-w-0 basis-full font-mono text-[13px] font-medium wrap-anywhere lg:basis-auto lg:truncate">{node.label}</h2>
           {step ? <StepPills step={step} /> : null}
           {step ? <OpenDecisionButton runId={run.id} stepId={step.id} /> : null}
           <Hint label="Cerrar el panel" keys="Esc" side="bottom">
-            <Button variant="ghost" size="icon-xs" className="ml-auto" aria-label="Cerrar el panel" onClick={onClose}>
+            <Button variant="ghost" size="icon-xs" className="ml-auto hidden lg:inline-flex" aria-label="Cerrar el panel" onClick={onClose}>
               <X />
             </Button>
           </Hint>
         </div>
-        {node.detail ? <p className="truncate font-mono text-xs text-muted-foreground">{node.detail}</p> : null}
+        {node.detail ? <p className="font-mono text-xs wrap-anywhere text-muted-foreground lg:truncate">{node.detail}</p> : null}
         {step ? <StepActions run={run} step={steps.at(-1)!} label={node.label} caps={caps} /> : null}
       </header>
 
@@ -121,7 +122,7 @@ function StepActions({ run, step, label, caps }: { run: RunDetail; step: Step; l
   const commands = useRunCommands()
   if (!caps.retry && !caps.interrupt && !caps.steer && caps.force.length === 0) return null
   return (
-    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+    <div className="flex flex-wrap items-center gap-1.5 pt-0.5 [@media(pointer:coarse)]:[&_button]:min-h-10">
       {caps.retry ? (
         <Hint
           label={caps.retry === "este" ? "Vuelve a correr este paso con una sesión nueva; lo que la corrida tenía en marcha se cancela" : "Vuelve a correr desde este paso con una sesión nueva: lo que vino después se cancela"}
@@ -179,7 +180,7 @@ function StepPills({ step }: { step: Step }) {
         {look.label}
       </Pill>
       {step.outcome ? (
-        <Pill className={tone.sky} hint="Resultado del paso: decide qué edge sigue el flujo.">
+        <Pill className={`${tone.sky} max-lg:h-auto max-lg:min-h-5 max-lg:max-w-full max-lg:whitespace-normal`} hint="Resultado del paso: decide qué edge sigue el flujo.">
           {step.outcome}
         </Pill>
       ) : null}
@@ -204,7 +205,7 @@ function StepBody({ step, node, steps, tab, onTab, onPickStep, pickedSession, on
   const live = session?.status === "running"
 
   return (
-    <Tabs value={tab} onValueChange={(value) => onTab(value as StepTab)} className="min-h-0 flex-1 gap-0">
+    <Tabs value={tab} onValueChange={(value) => onTab(value as StepTab)} className="min-h-0 min-w-0 flex-1 gap-0">
       {steps.length > 1 || sessions.length > 1 ? (
         <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
           {steps.length > 1 ? (
@@ -215,7 +216,8 @@ function StepBody({ step, node, steps, tab, onTab, onPickStep, pickedSession, on
           ) : null}
         </div>
       ) : null}
-      <TabsList className="mx-3 my-2 h-8 w-fit">
+      <div className="shrink-0 overflow-x-auto px-3 py-2">
+      <TabsList className="group-data-[orientation=horizontal]/tabs:h-10 lg:group-data-[orientation=horizontal]/tabs:h-8">
         {tabsOf(node.kind).map((t) => (
           <Hint key={t} label={LABEL[t].hint} keys={LABEL[t].keys} side="bottom">
             <TabsTrigger value={t} className="flex-none px-2.5 text-[13px]">
@@ -225,7 +227,8 @@ function StepBody({ step, node, steps, tab, onTab, onPickStep, pickedSession, on
           </Hint>
         ))}
       </TabsList>
-      <div className="min-h-0 flex-1">
+      </div>
+      <div className="min-h-0 min-w-0 flex-1 wrap-anywhere">
         {detail.error ? (
           <EmptyNote title="No pude leer el paso" action={<Button size="sm" variant="outline" onClick={detail.reload}>Reintentar</Button>}>
             {detail.error}
@@ -274,10 +277,10 @@ function StepBody({ step, node, steps, tab, onTab, onPickStep, pickedSession, on
 function Picker({ label, value, onChange, options, hint }: { label: string; value: string; onChange: (value: string) => void; options: { value: string; label: string }[]; hint: string }) {
   return (
     <Hint label={hint}>
-      <div className="flex items-center gap-1.5">
+      <div className="flex min-w-0 max-w-full items-center gap-1.5">
         <span className="text-xs text-muted-foreground">{label}</span>
         <Select value={value} onValueChange={onChange}>
-          <SelectTrigger size="sm" aria-label={label} className="h-7 text-xs">
+          <SelectTrigger size="sm" aria-label={label} className="h-7 min-w-0 text-xs">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

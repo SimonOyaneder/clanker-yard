@@ -56,7 +56,7 @@ const HEADING = ["text-lg", "text-base", "text-sm", "text-sm", "text-sm", "text-
 
 export function PlainMarkdown({ source }: { source: string }) {
   return (
-    <div className="flex flex-col gap-3 text-sm leading-relaxed">
+    <div className="flex min-w-0 flex-col gap-3 text-sm leading-relaxed wrap-anywhere">
       {parseBlocks(source).map((block, i) => {
         switch (block.kind) {
           case "heading":

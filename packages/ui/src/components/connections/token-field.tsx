@@ -46,7 +46,7 @@ export function TokenField({ label, placeholder, action, onSubmit, help }: Props
       <Label htmlFor={id} className="text-xs text-muted-foreground">
         {label}
       </Label>
-      <div className="flex gap-2">
+      <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center *:max-lg:min-h-9">
         <Input
           id={id}
           type="password"
@@ -56,7 +56,7 @@ export function TokenField({ label, placeholder, action, onSubmit, help }: Props
           value={value}
           onChange={(e) => setValue(e.target.value)}
           aria-invalid={error !== null}
-          className="h-8 font-mono text-[13px]"
+          className="h-8 min-w-0 font-mono text-[13px]"
         />
         <Button type="submit" size="sm" disabled={!value.trim() || busy}>
           {busy ? <Loader2 className="animate-spin" /> : null}

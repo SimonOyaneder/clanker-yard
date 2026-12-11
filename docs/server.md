@@ -58,6 +58,9 @@ Abre la misma URL HTTPS de Tailscale que usa la app (`https://<máquina>.<tailne
 y aprueba el código igual que en la app. La sesión se recuerda en ese perfil del navegador durante 30 días. Para
 quitarle acceso, revócalo en Ajustes > Dispositivos. Los datos y las corridas son los del mismo core.
 
+En el teléfono, la barra de abajo da acceso a Proyectos, Bandeja, PRs y Reviews. En **Más** puedes cambiar de proyecto
+o abrir Learnings, Flujos, Conexiones y Ajustes. Toca la lupa para buscar una issue, una corrida o una acción.
+
 ## Conectar la app
 
 1. En la app: Conexión al core (⇧⌘O, también en Archivo y en la paleta). Pon la URL (`https://<máquina>.<tailnet>.ts.net`)

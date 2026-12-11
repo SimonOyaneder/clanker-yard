@@ -64,6 +64,7 @@ export function FlowNode({ data, selected }: NodeProps & { data: FlowNodeData })
           style={{ width, minHeight: height }}
           className={cn(
             "flex flex-col justify-center gap-1 rounded-lg border bg-card px-2.5 py-2 text-left shadow-xs select-none",
+            onOpen && "cursor-pointer",
             node.kind === "end" && "items-center rounded-full",
             !reached && node.kind !== "end" && "border-dashed bg-card/60 text-muted-foreground",
             state.status === "failed" && "border-destructive/60",

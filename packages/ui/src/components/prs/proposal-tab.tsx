@@ -48,9 +48,9 @@ export function ProposalTab({ chatId, proposal, mode, onMode }: { chatId: ChatId
   const current = rev === proposal.rev
   return (
     <>
-      <div className="flex flex-none flex-wrap items-center gap-2 border-b px-6 pt-4 pb-3">
+      <div className="flex min-w-0 flex-none flex-wrap items-center gap-2 border-b px-3 pt-4 pb-3 lg:px-6">
         <Select value={String(rev)} onValueChange={(value) => setRev(Number(value))}>
-          <SelectTrigger size="sm" className="w-56" aria-label="Qué propuesta ver">
+          <SelectTrigger size="sm" className="w-full min-w-0 lg:w-56" aria-label="Qué propuesta ver">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -69,9 +69,9 @@ export function ProposalTab({ chatId, proposal, mode, onMode }: { chatId: ChatId
           <ToggleGroupItem value="split" aria-label="Lado a lado" title={`Lado a lado (${PROPOSAL_KEYS.mode})`}><Columns2 /></ToggleGroupItem>
         </ToggleGroup>
       </div>
-      <div ref={list} data-testid="proposal-files" className="min-h-0 flex-1 space-y-3 overflow-y-auto px-6 py-4">
+      <div ref={list} data-testid="proposal-files" className="min-h-0 min-w-0 flex-1 space-y-3 px-3 py-4 wrap-anywhere lg:overflow-y-auto lg:px-6">
         {query.error ? (
-          <div role="alert" className="flex items-center gap-3">
+          <div role="alert" className="flex flex-wrap items-center gap-3">
             <p className="text-sm text-destructive">{query.error}</p>
             <Button variant="outline" size="sm" onClick={query.reload}>Reintentar</Button>
           </div>

@@ -1,6 +1,7 @@
 import type { Decision, Repo } from "@clanker/api"
 import { ChevronDown, LayoutList, Network, RefreshCw, Repeat2, Search } from "lucide-react"
 import { useMemo, useState } from "react"
+import { useWideLayout } from "@/hooks/use-wide-layout"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -24,7 +25,7 @@ import { cn } from "@/lib/utils"
 import { Ago, Hint, Pill } from "../common"
 import { ChatProposalChip, CiBadge, CombinedBaseChip, LocalChip, MergePill, PrStateIcon, Reviewer, ReviewPill, ReviewSignals, SIGNAL_TONE, Signals } from "./pr-bits"
 import { OPEN_HINT, usePrCommands } from "./pr-commands"
-import { PrContextMenu, usePrShortcuts } from "./pr-menu"
+import { PrActionsMenu, PrContextMenu, usePrShortcuts } from "./pr-menu"
 import { PrNotes, PrNotesContext } from "./pr-notes"
 import { StackGraph } from "./stack-graph"
 
@@ -95,7 +96,9 @@ const NO_PROJECT = "sin-proyecto"
 
 export function PrsView({ prs, unread, issueKeys, issueProjects = NO_PROJECTS, loaded, error, registered, notes = NO_NOTES, onOpenConnections, onRefresh }: Props) {
   const [filter, setFilterState] = useState<Filter>(() => readPref<Filter>("prs.filter", "all"))
-  const [mode, setModeState] = useState<Mode>(() => readPref<Mode>("prs.mode", "graph"))
+  const wide = useWideLayout()
+  const [preferredMode, setModeState] = useState<Mode | null>(() => readPref<Mode | null>("prs.mode", null))
+  const mode = preferredMode ?? (wide ? "graph" : "list")
   const [hiddenRepos, setHiddenRepos] = useState<string[]>(() => readPref<string[]>("prs.hiddenRepos", []))
   const [hiddenProjects, setHiddenProjects] = useState<string[]>(() => readPref<string[]>("prs.hiddenProjects", []))
   const [query, setQuery] = useState("")
@@ -174,7 +177,7 @@ export function PrsView({ prs, unread, issueKeys, issueProjects = NO_PROJECTS, l
 
   if (!loaded) {
     return (
-      <div className="flex flex-col gap-4 px-6 pt-5">
+      <div className="flex flex-col gap-4 px-3 pt-5 wrap-anywhere lg:px-6">
         {error ? (
           <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-[13px]">
             <p className="font-medium">No pude leer los PRs del core</p>
@@ -182,7 +185,7 @@ export function PrsView({ prs, unread, issueKeys, issueProjects = NO_PROJECTS, l
           </div>
         ) : (
           <>
-            <Skeleton className="h-8 w-64" />
+            <Skeleton className="h-8 w-full max-w-64" />
             <Skeleton className="h-8 w-full" />
             <Skeleton className="h-[480px] w-full" />
           </>
@@ -193,12 +196,12 @@ export function PrsView({ prs, unread, issueKeys, issueProjects = NO_PROJECTS, l
 
   return (
     <PrNotesContext.Provider value={notes}>
-    <div className="flex h-full min-h-0 flex-col">
-      <header className="flex flex-col gap-3 border-b px-6 pt-5 pb-3">
+    <div className="flex h-full min-h-0 min-w-0 flex-col overflow-y-auto lg:overflow-hidden">
+      <header className="flex shrink-0 flex-col gap-3 border-b px-3 pt-3 pb-3 lg:px-6 lg:pt-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h1 className="text-xl font-semibold tracking-tight">Stacks de PR</h1>
-            <p className="mt-0.5 text-xs text-muted-foreground">
+            <p className="mt-0.5 text-xs wrap-anywhere text-muted-foreground">
               {prs.length} PRs abiertos · {groups.filter((g) => g.prIds.length > 1).length} stacks
               {readAt ? (
                 <>
@@ -212,7 +215,7 @@ export function PrsView({ prs, unread, issueKeys, issueProjects = NO_PROJECTS, l
           </div>
           <div className="flex items-center gap-1.5">
             <Tabs value={mode} onValueChange={(v) => setMode(v as Mode)}>
-              <TabsList className="h-8">
+              <TabsList className="h-10 lg:h-8">
                 <TabsTrigger value="graph" className="gap-1.5 px-2.5 text-xs">
                   <Network /> Grafo
                 </TabsTrigger>
@@ -222,14 +225,15 @@ export function PrsView({ prs, unread, issueKeys, issueProjects = NO_PROJECTS, l
               </TabsList>
             </Tabs>
             <Hint label="Actualizar desde GitHub" keys="⌘R">
-              <Button size="icon" variant="ghost" className="size-8" aria-label="Actualizar" onClick={onRefresh}>
+              <Button size="icon" variant="ghost" className="size-10 lg:size-8" aria-label="Actualizar" onClick={onRefresh}>
                 <RefreshCw />
               </Button>
             </Hint>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex min-w-0 flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-center lg:gap-1.5">
+          <div role="group" aria-label="Filtros de PR" className="flex min-w-0 items-center gap-1.5 overflow-x-auto p-0.5 lg:contents">
           {FILTERS.map((f) => (
             <button
               key={f.key}
@@ -238,7 +242,7 @@ export function PrsView({ prs, unread, issueKeys, issueProjects = NO_PROJECTS, l
               onClick={() => setFilter(f.key)}
               disabled={f.key !== "all" && !counts[f.key]}
               className={cn(
-                "inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs transition-colors disabled:opacity-40",
+                "inline-flex h-9 flex-none items-center gap-1.5 rounded-md border px-2.5 text-xs whitespace-nowrap transition-colors disabled:opacity-40 lg:h-7",
                 filter === f.key ? "border-primary/50 bg-primary/10 text-foreground" : "bg-card text-muted-foreground hover:bg-accent hover:text-foreground",
                 "focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none",
               )}
@@ -268,7 +272,7 @@ export function PrsView({ prs, unread, issueKeys, issueProjects = NO_PROJECTS, l
                     onClick={() => setSignal(sig.key)}
                     disabled={!signalCounts[sig.key]}
                     className={cn(
-                      "inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs transition-colors disabled:opacity-40",
+                      "inline-flex h-9 flex-none items-center gap-1.5 rounded-md border px-2.5 text-xs whitespace-nowrap transition-colors disabled:opacity-40 lg:h-7",
                       signal === sig.key ? cn("border-transparent", t.className) : "bg-card text-muted-foreground hover:bg-accent hover:text-foreground",
                       "focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none",
                     )}
@@ -281,10 +285,11 @@ export function PrsView({ prs, unread, issueKeys, issueProjects = NO_PROJECTS, l
               })}
             </div>
           ) : null}
-          <div className="ml-auto flex items-center gap-1.5">
-            <div className="relative">
+          </div>
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5 lg:ml-auto">
+            <div className="relative basis-full lg:basis-auto">
               <Search className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Filtrar por título, #, branch…" className="h-7 w-56 pl-7 text-xs" />
+              <Input aria-label="Filtrar PRs" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Filtrar por título, #, branch…" className="h-10 w-full pl-7 lg:h-7 lg:w-56 lg:text-xs" />
             </div>
             {projects.length > 1 || projects.some(({ key }) => hiddenProjects.includes(key)) ? <VisibilityMenu name="Proyectos" title="Proyectos visibles" options={projects} hidden={hiddenProjects} onChange={setProjects} /> : null}
             {repos.length > 1 ? <VisibilityMenu name="Repos" title="Repos visibles" options={repos} hidden={hiddenRepos} onChange={setRepos} /> : null}
@@ -293,15 +298,15 @@ export function PrsView({ prs, unread, issueKeys, issueProjects = NO_PROJECTS, l
       </header>
 
       {!visible.length ? (
-        <div className="m-6 rounded-lg border border-dashed px-4 py-8 text-center text-[13px] text-muted-foreground">
+        <div className="m-3 rounded-lg border border-dashed px-4 py-8 text-center text-[13px] wrap-anywhere text-muted-foreground lg:m-6">
           {prs.length ? "Ningún PR calza con este filtro." : unread ? "Watch todavía está leyendo tus PRs: aparecen acá apenas termine." : <NoPrs repos={registered} onOpenConnections={onOpenConnections} />}
         </div>
       ) : mode === "graph" ? (
-        <div className="min-h-0 flex-1">
+        <div className="min-h-72 min-w-0 flex-1 overflow-hidden lg:min-h-0">
           <StackGraph prs={visible} dimmed={dimmed} issueKeys={issueKeys} />
         </div>
       ) : (
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
+        <div className="min-w-0 px-3 py-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:px-6 lg:py-4">
           <PrList groups={visibleGroups} forest={forest} dimmed={dimmed} issueKeys={issueKeys} issueProjects={issueProjects} hasSignals={signals.length > 0} />
         </div>
       )}
@@ -317,7 +322,7 @@ function VisibilityMenu({ name, title, options, hidden, onChange }: { name: stri
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button size="sm" variant="outline" className="h-7 text-xs">
+        <Button size="sm" variant="outline" className="h-9 text-xs lg:h-7">
           {name} {hiddenCount ? `${options.length - hiddenCount}/${options.length}` : ""} <ChevronDown />
         </Button>
       </DropdownMenuTrigger>
@@ -342,9 +347,9 @@ function VisibilityMenu({ name, title, options, hidden, onChange }: { name: stri
 function Section({ title, sub, children }: { title: string; sub: string; children: React.ReactNode }) {
   return (
     <section className="overflow-hidden rounded-lg border bg-card">
-      <div className="flex h-8 items-center gap-2 border-b bg-muted/40 px-3 text-xs">
-        <span className="font-medium">{title}</span>
-        <span className="text-muted-foreground">{sub}</span>
+      <div className="flex min-h-8 flex-wrap items-center gap-x-2 border-b bg-muted/40 px-3 py-1 text-xs wrap-anywhere">
+        <span className="min-w-0 font-medium">{title}</span>
+        <span className="min-w-0 text-muted-foreground">{sub}</span>
       </div>
       <ul>{children}</ul>
     </section>
@@ -373,7 +378,7 @@ function PrList({
     <div className="flex flex-col gap-6">
       {byProject.map(({ project, groups: projectGroups, prCount }) => (
         <section key={project?.id ?? "sin-proyecto"} aria-label={project?.name ?? "Sin proyecto"} className="flex flex-col gap-2">
-          <h2 className="flex items-baseline gap-2 text-[13px]">
+          <h2 className="flex flex-wrap items-baseline gap-2 text-[13px] wrap-anywhere">
             <span className="font-semibold">{project?.name ?? "Sin proyecto"}</span>
             <span className="text-xs text-muted-foreground">{prCount === 1 ? "1 PR" : `${prCount} PRs`}</span>
           </h2>
@@ -439,13 +444,14 @@ function StackSections({
 
 function PrRow({ pr, depth, dimmed, issueKey, combined, hasSignals }: { pr: OpenPr; depth: number; dimmed: boolean; issueKey: string | undefined; combined: string[] | undefined; hasSignals: boolean }) {
   const commands = usePrCommands()
+  const wide = useWideLayout()
   const review = reviewStatus(pr)
   const mark = mergeMark(pr)
   const selected = commands.selected?.id === pr.id
   return (
     <li
       className={cn(
-        "border-t first:border-t-0",
+        "relative border-t first:border-t-0",
         dimmed && "opacity-50",
         mark === "ready" && "shadow-[inset_3px_0_0_var(--color-emerald-500)]",
         mark === "queued" && "shadow-[inset_3px_0_0_var(--color-violet-500)]",
@@ -456,29 +462,29 @@ function PrRow({ pr, depth, dimmed, issueKey, combined, hasSignals }: { pr: Open
       <PrContextMenu pr={pr}>
         <button
           type="button"
-          onClick={(e) => commands.open(pr, e.metaKey)}
+          onClick={(e) => commands.open(pr, !wide || e.metaKey)}
           onKeyDown={(e) => {
             if (e.key !== "Enter") return
             e.preventDefault()
             commands.view(pr)
           }}
           onFocus={() => commands.select(pr.id)}
-          title={pr.local ? undefined : OPEN_HINT}
-          className={cn("flex h-10 w-full items-center gap-3 px-3 text-left hover:bg-accent/60 focus-visible:bg-accent focus-visible:outline-none", selected && "bg-accent/40")}
+          title={pr.local || !wide ? undefined : OPEN_HINT}
+          className={cn("flex min-h-14 w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 py-2 pr-12 pl-3 text-left hover:bg-accent/60 focus-visible:bg-accent focus-visible:outline-none lg:h-10 lg:min-h-0 lg:flex-nowrap lg:p-0 lg:px-3", selected && "bg-accent/40")}
         >
-          <span className="flex flex-none items-center" style={{ width: depth * 18 }}>
+          <span className="flex max-w-9 flex-none items-center empty:hidden lg:max-w-none lg:empty:flex" style={{ width: depth * 18 }}>
             {depth ? <span className="ml-auto h-5 w-2.5 rounded-bl border-b border-l border-border" /> : null}
           </span>
           <PrStateIcon pr={pr} />
-          {pr.ref ? <span className="w-12 flex-none font-mono text-[11.5px] text-muted-foreground">#{pr.ref.number}</span> : <LocalChip base={pr.local.base} />}
+          {pr.ref ? <span className="flex-none font-mono text-[11.5px] text-muted-foreground lg:w-12">#{pr.ref.number}</span> : <LocalChip base={pr.local.base} />}
           {hasSignals ? (
-            <span className="flex w-[112px] flex-none items-center justify-center">
+            <span className="flex min-w-0 empty:hidden lg:w-[112px] lg:flex-none lg:items-center lg:justify-center lg:empty:flex">
               <Signals pr={pr} className="justify-center" />
             </span>
           ) : null}
-          <span className="min-w-0 flex-1 truncate">{titleOf(pr)}</span>
+          <span className="min-w-0 basis-full font-medium wrap-anywhere lg:flex-1 lg:truncate lg:font-normal">{titleOf(pr)}</span>
           {pr.chatProposal ? <ChatProposalChip status={pr.chatProposal} /> : null}
-          {pr.local ? <span className="truncate font-mono text-xs text-muted-foreground">{pr.local.branch}</span> : null}
+          {pr.local ? <span className="min-w-0 font-mono text-xs wrap-anywhere text-muted-foreground lg:truncate">{pr.local.branch}</span> : null}
           {pr.owned ? (
             <Pill className="bg-violet-500/10 text-violet-700 dark:text-violet-300" hint={issueKey ? `PR que abrió el sistema, de la issue ${issueKey}` : "PR que abrió el sistema"}>
               <Repeat2 className="size-3" /> {issueKey ?? "Del sistema"}
@@ -489,20 +495,21 @@ function PrRow({ pr, depth, dimmed, issueKey, combined, hasSignals }: { pr: Open
           {!pr.local && (mark ? <MergePill pr={pr} /> : review !== "none" ? <ReviewPill pr={pr} review={review} /> : null)}
           {!pr.local ? (
             <>
-              <span className="flex flex-none items-center gap-1.5">
+              <span className="flex min-w-0 flex-wrap items-center gap-1.5 lg:flex-none lg:flex-nowrap">
                 {pr.state.reviewers.map((r) => (
                   <Reviewer key={r.login} r={r} size={16} />
                 ))}
               </span>
               <ReviewSignals pr={pr} />
               <CiBadge ci={pr.state.ci} compact />
-              <time dateTime={pr.state.updatedAt} title={absolute(pr.state.updatedAt)} className="w-20 flex-none text-right text-[11.5px] text-muted-foreground">
+              <time dateTime={pr.state.updatedAt} title={absolute(pr.state.updatedAt)} className="flex-none text-[11.5px] text-muted-foreground lg:w-20 lg:text-right">
                 {ago(pr.state.updatedAt)}
               </time>
             </>
           ) : null}
         </button>
       </PrContextMenu>
+      {!wide ? <div className="absolute top-0 right-1"><PrActionsMenu pr={pr} /></div> : null}
     </li>
   )
 }

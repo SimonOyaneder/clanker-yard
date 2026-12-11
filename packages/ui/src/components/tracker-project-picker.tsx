@@ -32,8 +32,8 @@ export function TrackerProjectPicker({ id, tracker, value, onChange, onOpenConne
   if (query.error) {
     return (
       <div role="alert" className="flex flex-col items-start gap-2 rounded-md border border-destructive/40 p-3 text-[13px]">
-        <p className="text-destructive">{query.error}</p>
-        <div className="flex gap-2">
+        <p className="wrap-anywhere text-destructive">{query.error}</p>
+        <div className="flex flex-wrap gap-2 max-lg:[&_button]:min-h-10">
           <Button type="button" size="sm" variant="outline" onClick={onOpenConnections}>
             Ir a Conexiones
           </Button>
@@ -60,9 +60,9 @@ export function TrackerProjectPicker({ id, tracker, value, onChange, onOpenConne
     setOpen(false)
   }
   const item = (project: TrackerProject) => (
-    <CommandItem key={`${project.account}:${project.ref.id}`} value={`${project.name} ${project.account} ${project.ref.id}`} onSelect={() => pick(project)}>
-      <span className="truncate">{project.name}</span>
-      {manyAccounts ? <span className="ml-auto truncate text-xs text-muted-foreground">{project.account}</span> : null}
+    <CommandItem key={`${project.account}:${project.ref.id}`} value={`${project.name} ${project.account} ${project.ref.id}`} onSelect={() => pick(project)} className="max-lg:min-h-10">
+      <span className="min-w-0 wrap-anywhere lg:truncate">{project.name}</span>
+      {manyAccounts ? <span className="ml-auto min-w-0 wrap-anywhere text-xs text-muted-foreground lg:truncate">{project.account}</span> : null}
       <CheckIcon className={project.ref.id === value ? "opacity-100" : "opacity-0"} />
     </CommandItem>
   )
@@ -71,15 +71,15 @@ export function TrackerProjectPicker({ id, tracker, value, onChange, onOpenConne
     <>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <Button id={id} type="button" variant="outline" role="combobox" aria-expanded={open} className="w-full justify-between font-normal">
+          <Button id={id} type="button" variant="outline" role="combobox" aria-expanded={open} className="w-full min-w-0 justify-between font-normal max-lg:min-h-10">
             <span className="truncate">{selected ? selected.name : "Elige un proyecto"}</span>
             <ChevronsUpDownIcon className="opacity-50" />
           </Button>
         </PopoverTrigger>
-        <PopoverContent align="start" className="w-(--radix-popover-trigger-width) p-0">
+        <PopoverContent align="start" className="w-(--radix-popover-trigger-width) max-w-(--radix-popover-content-available-width) overflow-hidden p-0">
           <Command>
-            <CommandInput placeholder="Buscar proyecto" />
-            <CommandList>
+            <CommandInput placeholder="Buscar proyecto" className="max-lg:h-10 max-lg:text-base" />
+            <CommandList className="max-h-[min(300px,calc(var(--radix-popover-content-available-height)-2.75rem))]">
               <CommandEmpty>Ningún proyecto coincide.</CommandEmpty>
               {mine.length > 0 ? <CommandGroup heading="Míos">{mine.map(item)}</CommandGroup> : null}
               {others.length > 0 ? <CommandGroup heading={mine.length > 0 ? "Todos" : undefined}>{others.map(item)}</CommandGroup> : null}
