@@ -70,6 +70,8 @@ export type NavTarget = { slug: string; issueId?: string } | { decisionId: strin
 // entra por `AppData`.
 export interface Host {
   core?: CoreLink
+  // La web instalada no tiene los controles de navegación del navegador.
+  edgeSwipeNavigation?: boolean
   // A qué core se conecta la app y cómo cambiarlo; falta donde no se elige (el navegador de desarrollo).
   connection?: ConnectionLink
   onMenu(cb: (action: MenuAction) => void): Unsubscribe

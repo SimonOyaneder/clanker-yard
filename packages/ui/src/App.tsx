@@ -39,6 +39,7 @@ import { useCodexPlan } from "@/hooks/use-codex-plan"
 import { useDecisionResolver } from "@/hooks/use-decision-resolver"
 import { useHostBridge } from "@/hooks/use-host-bridge"
 import { useNavHistory } from "@/hooks/use-nav-history"
+import { useEdgeSwipe } from "@/hooks/use-edge-swipe"
 import { useShellShortcuts } from "@/hooks/use-shell-shortcuts"
 import { useInbox } from "@/hooks/use-inbox"
 import { useLearningsView } from "@/hooks/use-learnings-view"
@@ -244,7 +245,9 @@ function Shell() {
     },
     [setModule],
   )
-  const { go, replace, goBack, goForward, canGoBack, canGoForward } = useNavHistory<Loc>({ module, projectList, slug, issueId, runId, decision: decisionId, tab, prId }, apply, sameLoc)
+  const navigation = useNavHistory<Loc>({ module, projectList, slug, issueId, runId, decision: decisionId, tab, prId }, apply, sameLoc)
+  useEdgeSwipe(host.edgeSwipeNavigation === true, navigation)
+  const { go, replace, goBack, goForward, canGoBack, canGoForward } = navigation
 
   const goProject = useCallback((to: Partial<Loc>) => go({ module: "projects", projectList: false, ...to }), [go])
   const goProjects = useCallback(() => goProject({ projectList: true, issueId: null, runId: null, tab: "operation" }), [goProject])
