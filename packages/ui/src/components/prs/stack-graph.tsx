@@ -126,7 +126,7 @@ function GraphInner({ prs, dimmed, issueKeys, layoutKey }: { prs: OpenPr[]; dimm
       // seleccionan ni arrastran: el click caía en el fondo y la tarjeta nunca abría el PR.
       onNodeClick={(e, n) => {
         const { pr } = n.data as PrNodeData
-        commands.open(pr, !wide || e.metaKey)
+        commands.open(pr, e.metaKey)
       }}
       proOptions={{ hideAttribution: true }}
       className="flow-canvas"
