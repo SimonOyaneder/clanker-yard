@@ -7,7 +7,9 @@ const SESSION_PATH = "/web-session";
 const COOKIE = "__Host-clanker-web";
 const MONTH = 30 * 24 * 60 * 60;
 const ASSET = /^\/assets\/[a-zA-Z0-9._-]+$/;
+const INSTALL_ASSETS = new Set(["/manifest.webmanifest", "/icon-192.png", "/icon-512.png"]);
 const MIME: Record<string, string> = {
+  ".webmanifest": "application/manifest+json; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".woff2": "font/woff2",
@@ -50,13 +52,14 @@ export function createWeb(dir: string, publicUrl: URL, devices: Devices) {
       }
 
       const index = path === "/";
-      if (!index && !path.startsWith("/assets/")) return false;
+      const installAsset = INSTALL_ASSETS.has(path);
+      if (!index && !installAsset && !path.startsWith("/assets/")) return false;
       if (req.method !== "GET" && req.method !== "HEAD") {
         res.writeHead(405, { allow: "GET, HEAD" }).end();
         return true;
       }
       const mime = index ? "text/html; charset=utf-8" : MIME[extname(path)];
-      if (!mime || (!index && !ASSET.test(path))) {
+      if (!mime || (!index && !installAsset && !ASSET.test(path))) {
         res.writeHead(404).end();
         return true;
       }
@@ -65,7 +68,7 @@ export function createWeb(dir: string, publicUrl: URL, devices: Devices) {
         res.writeHead(200, {
           "content-type": mime,
           "content-length": body.byteLength,
-          "cache-control": index ? "no-store" : "public, max-age=31536000, immutable",
+          "cache-control": index ? "no-store" : installAsset ? "no-cache" : "public, max-age=31536000, immutable",
           "x-content-type-options": "nosniff",
           "referrer-policy": "no-referrer",
           ...(index && {

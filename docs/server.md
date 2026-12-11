@@ -62,6 +62,14 @@ En el teléfono, **Proyectos** abre la lista con el estado, las corridas en curs
 proyecto. La misma barra da acceso a Bandeja, PRs y Reviews. En **Más** están Learnings, Flujos, Conexiones y Ajustes.
 Toca la lupa para buscar una issue, una corrida o una acción.
 
+### Instalar Clanker Yard en el teléfono
+
+- **iPhone:** abre la URL en Safari y toca Compartir > Agregar a pantalla de inicio. Activa **Abrir como app web** si aparece.
+- **Android:** abre la URL en Chrome y toca ⋮ > Agregar a la pantalla principal > Instalar.
+
+Abre **Yard** desde el nuevo ícono. Si te pide un código, empareja la app instalada igual que el navegador.
+Tailscale tiene que estar conectado para ver proyectos y corridas.
+
 ## Conectar la app
 
 1. En la app: Conexión al core (⇧⌘O, también en Archivo y en la paleta). Pon la URL (`https://<máquina>.<tailnet>.ts.net`)
