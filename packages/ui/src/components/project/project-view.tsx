@@ -9,7 +9,7 @@ import { ParkedList, QueueList } from "@/components/project/issue-lists"
 import { LaneBoard } from "@/components/project/lanes"
 import { LanesControl } from "@/components/project/lanes-control"
 import { useRunCommands } from "@/components/run/run-commands"
-import { RunStatusIcon, RunStatusPill, isLive } from "@/components/project/status"
+import { PROJECT_STATUS, RunStatusIcon, RunStatusPill, isLive } from "@/components/project/status"
 import { Button } from "@/components/ui/button"
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -23,12 +23,6 @@ import { needsTrackerProject } from "@/lib/projects"
 import { defName } from "@/lib/defs"
 import { useAppData } from "@/app-data"
 import { useLiveQuery } from "@/hooks/use-live"
-
-const PROJECT_STATUS = {
-  active: { label: "activo", tone: tone.green, hint: "Toma issues de su cola y lanza corridas." },
-  paused: { label: "pausado", tone: tone.amber, hint: "No lanza issues nuevas de la cola de desarrollo. Las corridas en curso siguen." },
-  archived: { label: "archivado", tone: tone.neutral, hint: "Fuera de la barra lateral. No lanza corridas." },
-} as const
 
 /** Las pestañas del proyecto, en el orden de ⇧⌘1, ⇧⌘2 y ⇧⌘3. */
 export const PROJECT_TABS = ["operation", "summary", "settings"] as const
