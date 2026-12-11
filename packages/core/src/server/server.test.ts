@@ -162,6 +162,30 @@ test("sirve la web de producción y el navegador emparejado tiene una sesión re
   expect((await rawHealth(core, rpc)).status).toBe(401);
 });
 
+test("sirve el manifiesto y los íconos instalables antes de emparejar la web", async () => {
+  const publicUrl = "https://yard.test";
+  const webDir = join(secretsDir, "web");
+  mkdirSync(webDir);
+  const manifest = JSON.stringify({ name: "Clanker Yard", display: "standalone" });
+  writeFileSync(join(webDir, "manifest.webmanifest"), manifest);
+  writeFileSync(join(webDir, "icon-192.png"), "small icon");
+  writeFileSync(join(webDir, "icon-512.png"), "large icon");
+  const core = await start(undefined, { ...apiDeps(store, dataDir), publicUrl, webDir });
+  const headers = { host: "yard.test" };
+
+  expect(await rawRequest(core, "/manifest.webmanifest", { headers })).toMatchObject({
+    status: 200,
+    body: manifest,
+    headers: { "content-type": "application/manifest+json; charset=utf-8", "cache-control": "no-cache" },
+  });
+  for (const path of ["/icon-192.png", "/icon-512.png"]) {
+    expect(await rawRequest(core, path, { method: "HEAD", headers })).toMatchObject({
+      status: 200, body: "", headers: { "content-type": "image/png", "cache-control": "no-cache" },
+    });
+  }
+  expect((await rawRequest(core, "/manifest.webmanifest", { method: "POST", headers })).status).toBe(405);
+});
+
 describe("auth", () => {
   const valid = (core: CoreServer) => ({
     host: `127.0.0.1:${core.port}`,
