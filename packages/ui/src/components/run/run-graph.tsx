@@ -1,7 +1,7 @@
 import type { FlowDef, RunDetail, StepRunId } from "@clanker/api"
 import { Background, BackgroundVariant, Controls, MarkerType, type Node, ReactFlow, ReactFlowProvider, useNodesInitialized, useReactFlow, useStore } from "@xyflow/react"
 import "@xyflow/react/dist/style.css"
-import { useEffect, useMemo } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { FlowEdge, type FlowEdgeType } from "@/components/graph/flow-edge"
 import { FlowNode, type FlowNodeData, type NodeCommands } from "@/components/graph/flow-node"
 import { useWideLayout } from "@/hooks/use-wide-layout"
@@ -90,13 +90,21 @@ function toFlow(shape: GraphShape, boxes: Map<string, NodeBox>, run: RunDetail, 
 
 // Al cambiar el ancho del lienzo (se abre el panel del paso, se arrastra su borde) el flujo vuelve a caber.
 function FitOnResize({ initialNode }: { initialNode?: string }) {
-  const { fitView } = useReactFlow()
+  const { fitView, getNode, setCenter, viewportInitialized } = useReactFlow()
   const width = useStore((s) => s.width)
   const measured = useNodesInitialized()
   useEffect(() => {
-    if (!measured) return
-    void fitView({ padding: 0.1, maxZoom: 1, duration: 150, ...(initialNode && { nodes: [{ id: initialNode }] }) })
-  }, [width, fitView, initialNode, measured])
+    if (!initialNode) {
+      if (measured) void fitView({ padding: 0.1, maxZoom: 1, duration: 150 })
+      return
+    }
+    if (!viewportInitialized || width <= 0) return
+    const node = getNode(initialNode)
+    if (!node?.width || !node.height) return
+    void setCenter(node.position.x + node.width / 2, node.position.y + node.height / 2, {
+      zoom: Math.min(1, width / (node.width + 32)),
+    })
+  }, [width, fitView, getNode, initialNode, measured, setCenter, viewportInitialized])
   return null
 }
 
@@ -105,8 +113,9 @@ function FitOnResize({ initialNode }: { initialNode?: string }) {
 function GraphCanvas({ nodes, edges, label, onSelect }: { nodes: Node<FlowNodeData>[]; edges: FlowEdgeType[]; label: string; onSelect?: (nodeId: string) => void }) {
   const colorMode = useColorMode()
   const wide = useWideLayout()
-  // En un teléfono encuadrar el flujo entero de entrada vuelve ilegibles los nodos.
-  const initialNode = wide ? undefined : nodes[0]?.id
+  // El grafo entero no se lee en un teléfono. Centra el paso actual al abrir sin mover el lienzo mientras llegan eventos.
+  const [startNode] = useState(() => (nodes.find((node) => node.data.state.current) ?? nodes[0])?.id)
+  const initialNode = wide ? undefined : startNode
   return (
     <div
       className="h-full min-w-0 overflow-hidden rounded-lg border"
