@@ -28,6 +28,7 @@ beforeEach(() => localStorage.setItem("clanker.prs.mode", JSON.stringify("list")
 afterEach(() => {
   cleanup()
   localStorage.clear()
+  vi.unstubAllGlobals()
 })
 
 async function setup(override?: OpenPr[], issueProjects?: ReadonlyMap<string, PrProject>) {
@@ -219,12 +220,18 @@ test.each(["list", "graph"])("en el modo %s, un local se abre en la app con clic
   expect(host.openExternal).not.toHaveBeenCalled()
 })
 
-test.each(["list", "graph"])("en el modo %s, un remoto se abre en GitHub con clic y en la app con ⌘+clic, Enter y el menú", async (mode) => {
+test.each([
+  { mode: "list", wide: true },
+  { mode: "graph", wide: true },
+  { mode: "list", wide: false },
+  { mode: "graph", wide: false },
+])("con $mode y ancho amplio=$wide, un remoto abre GitHub con clic y Yard con ⌘+clic, Enter o el menú", async ({ mode, wide }) => {
+  vi.stubGlobal("matchMedia", () => ({ matches: wide, addEventListener() {}, removeEventListener() {} }))
   localStorage.setItem("clanker.prs.mode", JSON.stringify(mode))
   const { prs, openPr, host } = await setup()
   const pr = prs.find((p) => p.state !== null)!
   const title = titleOf(pr)
-  const card = mode === "list" ? within(rowOf(title)).getByRole("button") : screen.getByText(title).closest<HTMLDivElement>("[role='group']")!
+  const card = screen.getByText(title).closest(mode === "list" ? "button" : "[role='group']")!
 
   fireEvent.click(screen.getByText(title))
   expect(host.openExternal).toHaveBeenCalledWith(pr.state!.url)
@@ -232,7 +239,11 @@ test.each(["list", "graph"])("en el modo %s, un remoto se abre en GitHub con cli
 
   fireEvent.click(screen.getByText(title), { metaKey: true })
   fireEvent.keyDown(card, { key: "Enter" })
-  fireEvent.contextMenu(screen.getByText(title))
+  if (mode === "list" && !wide) {
+    fireEvent.keyDown(within(rowOf(title)).getByRole("button", { name: "Más acciones del PR" }), { key: "Enter" })
+  } else {
+    fireEvent.contextMenu(screen.getByText(title))
+  }
   fireEvent.click(await screen.findByRole("menuitem", { name: /^Ver PR/ }))
 
   expect(openPr.mock.calls).toEqual([[pr.id], [pr.id], [pr.id]])

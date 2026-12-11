@@ -462,7 +462,7 @@ function PrRow({ pr, depth, dimmed, issueKey, combined, hasSignals }: { pr: Open
       <PrContextMenu pr={pr}>
         <button
           type="button"
-          onClick={(e) => commands.open(pr, !wide || e.metaKey)}
+          onClick={(e) => commands.open(pr, e.metaKey)}
           onKeyDown={(e) => {
             if (e.key !== "Enter") return
             e.preventDefault()
