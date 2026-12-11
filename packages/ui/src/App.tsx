@@ -15,6 +15,7 @@ import { LearningsView } from "@/components/learnings/learnings-view"
 import { NewProjectDialog } from "@/components/new-project-dialog"
 import { SendToInboxDialog } from "@/components/send-to-inbox-dialog"
 import { type ProjectTab, ProjectFrame, ProjectView } from "@/components/project/project-view"
+import { ProjectIndex } from "@/components/project/project-index"
 import { IssueView } from "@/components/project/issue-view"
 import { ProjectSettingsTab, type SettingsControls } from "@/components/project-settings/settings-view"
 import { ProjectSummaryTab } from "@/components/summary/summary-view"
@@ -69,7 +70,7 @@ import { followSystemTheme } from "@/lib/system-theme"
 
 // Dónde está el usuario: lo que guarda el historial de atrás/adelante. `decision` es el `:decision?` de `/inbox/:decision?`,
 // `tab` el `:tab` de `/p/:proyecto/:tab` y `prId` el PR abierto en Stacks de PR.
-type Loc = { module: Module; slug: string | null; issueId: IssueId | null; runId: RunId | null; decision: DecisionId | null; tab: ProjectTab; prId: string | null }
+type Loc = { module: Module; projectList: boolean; slug: string | null; issueId: IssueId | null; runId: RunId | null; decision: DecisionId | null; tab: ProjectTab; prId: string | null }
 
 const sameLoc = (a: Loc, b: Loc) =>
   a.module === b.module &&
@@ -77,7 +78,7 @@ const sameLoc = (a: Loc, b: Loc) =>
     ? a.decision === b.decision
     : a.module === "prs"
       ? a.prId === b.prId
-      : a.module !== "projects" || (a.slug === b.slug && a.issueId === b.issueId && a.runId === b.runId && a.tab === b.tab))
+      : a.module !== "projects" || (a.projectList === b.projectList && (a.projectList || (a.slug === b.slug && a.issueId === b.issueId && a.runId === b.runId && a.tab === b.tab))))
 
 
 const NO_REPOS: readonly Repo[] = []
@@ -154,6 +155,7 @@ function Shell() {
   const connectionsAlert = needsAttention(connections, claudePlan.status, codexPlan.status)
 
   const [slug, setSlug] = useState<string | null>(() => readPref<string | null>("slug", null))
+  const [projectList, setProjectList] = useState(isMobile)
   const [issueId, setIssueId] = useState<IssueId | null>(null)
   const [runId, setRunId] = useState<RunId | null>(null)
   const [tab, setTab] = useState<ProjectTab>("operation")
@@ -175,7 +177,8 @@ function Shell() {
   const clearSettingsFocus = useCallback(() => setSettingsFocus(null), [])
 
   // El proyecto guardado puede ya no existir: se cae al primero de la barra.
-  const project = projects.find((p) => p.slug === slug) ?? barProjects(projects)[0] ?? projects[0] ?? null
+  const listVisible = module === "projects" && projectList
+  const project = listVisible ? null : (projects.find((p) => p.slug === slug) ?? barProjects(projects)[0] ?? projects[0] ?? null)
   const summaryVisible = module === "projects" && !runId && !issueId && tab === "summary" && !!project
   const summaryControls = useSummaryControls(summaryVisible)
   const projectData = useProjectData(project)
@@ -230,6 +233,7 @@ function Shell() {
   const apply = useCallback(
     (l: Loc) => {
       setModule(l.module)
+      setProjectList(l.projectList)
       setSlug(l.slug)
       if (l.slug) writePref("slug", l.slug)
       setIssueId(l.issueId)
@@ -240,9 +244,11 @@ function Shell() {
     },
     [setModule],
   )
-  const { go, replace, goBack, goForward, canGoBack, canGoForward } = useNavHistory<Loc>({ module, slug, issueId, runId, decision: decisionId, tab, prId }, apply, sameLoc)
+  const { go, replace, goBack, goForward, canGoBack, canGoForward } = useNavHistory<Loc>({ module, projectList, slug, issueId, runId, decision: decisionId, tab, prId }, apply, sameLoc)
 
-  const selectProject = useCallback((s: string) => go({ module: "projects", slug: s, issueId: null, runId: null }), [go])
+  const goProject = useCallback((to: Partial<Loc>) => go({ module: "projects", projectList: false, ...to }), [go])
+  const goProjects = useCallback(() => goProject({ projectList: true, issueId: null, runId: null, tab: "operation" }), [goProject])
+  const selectProject = useCallback((s: string) => goProject({ slug: s, issueId: null, runId: null }), [goProject])
   const barSlugs = barProjects(projects).map((p) => p.slug)
 
   const goConnections = useCallback(() => go({ module: "connections" }), [go])
@@ -283,7 +289,7 @@ function Shell() {
     setCodexDisconnect(true)
   }, [goConnections])
 
-  const goTab = useCallback((to: ProjectTab) => go({ module: "projects", runId: null, issueId: null, tab: to }), [go])
+  const goTab = useCallback((to: ProjectTab) => goProject({ runId: null, issueId: null, tab: to }), [goProject])
   // Cada paso de la configuración lleva a donde se hace: Linear y Claude además arrancan el login o la prueba.
   const runSetupStep = useCallback(
     (id: SetupStepId) => {
@@ -309,7 +315,7 @@ function Shell() {
     }
   }, [module, reloadPrs, live, appData, openPrs, viewedPr, prControls])
 
-  const openRun = useCallback((s: string, id: RunId) => go({ module: "projects", slug: s, issueId: null, runId: id }), [go])
+  const openRun = useCallback((s: string, id: RunId) => goProject({ slug: s, issueId: null, runId: id }), [goProject])
   const projectActions = useProjectActions(openRun)
   const actions = useMemo<AppActions>(
     () => ({
@@ -321,7 +327,7 @@ function Shell() {
       selectProject,
       openIssue: (issue) => {
         const owner = projects.find((p) => p.id === issue.projectId)
-        if (owner) go({ module: "projects", slug: owner.slug, runId: null, issueId: issue.id })
+        if (owner) goProject({ slug: owner.slug, runId: null, issueId: issue.id })
       },
       openRun,
       openDecision,
@@ -335,24 +341,24 @@ function Shell() {
       ...projectActions,
       editProjectArchive: () => {
         setSettingsFocus("archive")
-        go({ module: "projects", runId: null, issueId: null, tab: "settings" })
+        goTab("settings")
       },
       editQueueFilters: () => {
         setSettingsFocus("queue")
-        go({ module: "projects", runId: null, issueId: null, tab: "settings" })
+        goTab("settings")
       },
       editFlow: () => {
         setSettingsFocus("flow")
-        go({ module: "projects", runId: null, issueId: null, tab: "settings" })
+        goTab("settings")
       },
       editTrackerProject: () => {
         setSettingsFocus("tracker")
-        go({ module: "projects", runId: null, issueId: null, tab: "settings" })
+        goTab("settings")
       },
       openExternal: host.openExternal,
       refresh,
     }),
-    [projects, selectProject, openRun, go, goInbox, host, refresh, goConnections, connectLinear, probeClaude, probeCodex, disconnectCodex, openDecision, toggleSidebar, projectActions],
+    [projects, selectProject, openRun, go, goProject, goTab, goInbox, host, refresh, goConnections, connectLinear, probeClaude, probeCodex, disconnectCodex, openDecision, toggleSidebar, projectActions],
   )
 
   useHostBridge({
@@ -490,6 +496,8 @@ function Shell() {
                 <span className="truncate px-1.5 font-medium">Flujos</span>
               ) : module === "settings" ? (
                 <span className="truncate px-1.5 font-medium">Ajustes</span>
+              ) : listVisible ? (
+                <span className="truncate px-1.5 font-medium">Proyectos</span>
               ) : project ? (
                 runId || issueId ? (
                   <>
@@ -563,6 +571,8 @@ function Shell() {
               <div className={fullStep ? "h-full p-2" : "px-4 pt-4 pb-8 sm:px-6 sm:pt-5 sm:pb-10"}>
                 {!projectsQuery.data ? (
                   <QueryGate query={projectsQuery}>{() => null}</QueryGate>
+                ) : listVisible ? (
+                  <ProjectIndex projects={projects} runs={liveRunsQuery.data} decisions={decisionsQuery.data ? inbox.pending : undefined} onSelect={selectProject} onCreate={actions.openNewProject} />
                 ) : !project ? (
                   <Welcome steps={setup} onStep={runSetupStep} />
                 ) : issueId ? (
@@ -591,7 +601,7 @@ function Shell() {
             module={module}
             inboxBadge={inboxBadge}
             pendingReviews={pendingReviews}
-            onProjects={() => project ? selectProject(project.slug) : actions.goModule("projects")}
+            onProjects={goProjects}
           />
         </SidebarInset>
       <CommandPalette

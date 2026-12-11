@@ -1,9 +1,15 @@
-import type { AgentSessionStatus, Run, RunStatus, StepStatus } from "@clanker/api"
+import type { AgentSessionStatus, ClankerProject, Run, RunStatus, StepStatus } from "@clanker/api"
 import { CheckCircle2, Circle, CircleDot, CircleOff, Clock, CircleAlert, Hand } from "lucide-react"
 import type { ComponentType } from "react"
 import { Pill } from "@/components/common"
 import { tone } from "@/lib/format"
 import { cn } from "@/lib/utils"
+
+export const PROJECT_STATUS = {
+  active: { label: "activo", tone: tone.green, hint: "Toma issues de su cola y lanza corridas." },
+  paused: { label: "pausado", tone: tone.amber, hint: "No lanza issues nuevas de la cola de desarrollo. Las corridas en curso siguen." },
+  archived: { label: "archivado", tone: tone.neutral, hint: "No lanza corridas." },
+} satisfies Record<ClankerProject["status"], { label: string; tone: string; hint: string }>
 
 interface Look {
   label: string

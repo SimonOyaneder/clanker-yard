@@ -58,8 +58,9 @@ Abre la misma URL HTTPS de Tailscale que usa la app (`https://<máquina>.<tailne
 y aprueba el código igual que en la app. La sesión se recuerda en ese perfil del navegador durante 30 días. Para
 quitarle acceso, revócalo en Ajustes > Dispositivos. Los datos y las corridas son los del mismo core.
 
-En el teléfono, la barra de abajo da acceso a Proyectos, Bandeja, PRs y Reviews. En **Más** puedes cambiar de proyecto
-o abrir Learnings, Flujos, Conexiones y Ajustes. Toca la lupa para buscar una issue, una corrida o una acción.
+En el teléfono, **Proyectos** abre la lista con el estado, las corridas en curso y las decisiones pendientes de cada
+proyecto. La misma barra da acceso a Bandeja, PRs y Reviews. En **Más** están Learnings, Flujos, Conexiones y Ajustes.
+Toca la lupa para buscar una issue, una corrida o una acción.
 
 ## Conectar la app
 
