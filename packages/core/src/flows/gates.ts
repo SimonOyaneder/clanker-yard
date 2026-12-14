@@ -20,9 +20,52 @@ import {
   type Job,
   type RunRow,
   type Settled,
+  type StepRow,
 } from "./engine-shared";
 import type { RunFamily } from "./run-family";
 import { loanOf, type createSubjects } from "./subjects";
+
+function blockingFindings(output: unknown) {
+  if (!isRecord(output) || !Array.isArray(output.findings)) return;
+  const findings = [];
+  for (const item of output.findings) {
+    if (!isRecord(item)) return;
+    if (item.severity === "white") continue;
+    if ((item.severity !== "red" && item.severity !== "yellow") || typeof item.id !== "string" || !item.id ||
+        typeof item.claim !== "string" || !item.claim.trim()) return;
+    findings.push({ item, key: JSON.stringify([item.id, item.path, item.claim]), red: item.severity === "red" });
+  }
+  return findings;
+}
+
+/** Solo cuentan respuestas explícitas al mismo gate de esta corrida, nunca un timeout o un reintento. */
+export function unacceptedFindings(
+  store: Store, step: StepRow, option: string, source: StepRow,
+  selectStep: (id: StepRunId) => StepRow | undefined, read: (hash: ArtifactHash | null) => unknown,
+) {
+  const answers = store.db.select({ prev: stepRuns.prevStepRunId, resolution: decisions.resolution })
+    .from(stepRuns).innerJoin(decisions, eq(decisions.stepRunId, stepRuns.id))
+    .where(and(eq(stepRuns.runId, step.runId), eq(stepRuns.nodeId, step.nodeId), eq(stepRuns.status, "done"),
+      eq(decisions.kind, "gate"), eq(decisions.status, "answered"))).all();
+  const accepted = new Map<string, boolean>();
+  try {
+    for (const { prev, resolution } of answers) {
+      if (!prev || resolution?.option !== option) continue;
+      const prior = selectStep(prev);
+      if (prior?.nodeId !== source.nodeId) continue;
+      for (const { key, red } of blockingFindings(read(prior.outputHash)) ?? []) {
+        accepted.set(key, red || accepted.get(key) === true);
+      }
+    }
+    if (!accepted.size) return;
+    const current = blockingFindings(read(source.outputHash));
+    if (!current?.length) return;
+    return current.filter(({ key, red }) => !accepted.has(key) || (red && !accepted.get(key))).map(({ item }) => item);
+  } catch {
+    // Si faltan artefactos, se vuelve a preguntar con el diagnóstico normal.
+    return;
+  }
+}
 
 /** El resumen vive en la sesión, no en el output. Solo mostramos campos de diagnóstico, nunca el brief o el payload entero. */
 export function decisionContext(store: Store, id: StepRunId, hash: ArtifactHash | null | undefined, read: (hash: ArtifactHash) => unknown): string {

@@ -20,7 +20,7 @@ const lightReview: Node = {
   on: { ok: "fixups", changes: { to: "fix", maxRounds: 1, exhausted: "fixups" } },
 };
 
-function exhaustedGate(question: string, next: string): Node {
+function exhaustedGate(question: string, next: string): Extract<Node, { type: "gate" }> {
   return {
     type: "gate", question,
     options: [{ id: "continue", label: "Aceptar el riesgo y continuar hacia el PR draft" }, { id: "stop", label: "Detener sin publicar" }],
@@ -111,7 +111,10 @@ export const DE_ISSUE_A_PR: FlowDef = {
       },
     },
     "checks-exhausted": exhaustedGate("Se agotaron los intentos de corregir los checks. ¿Seguir con las revisiones y permitir un borrador con checks fallidos?", "reviews"),
-    "reviews-exhausted": exhaustedGate("Se agotaron las rondas de revisión. ¿Permitir un borrador con estos hallazgos pendientes?", "sync"),
+    "reviews-exhausted": {
+      ...exhaustedGate("Se agotaron las rondas de revisión. ¿Permitir un borrador con estos hallazgos pendientes?", "sync"),
+      acceptFindings: "continue",
+    },
     fix: {
       type: "agent",
       role: "dev",

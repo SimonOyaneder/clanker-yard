@@ -10,6 +10,8 @@ En la web puedes copiar la URL para abrir la misma vista en otra pestaña o en o
 2. **Yard toma una issue** y la trabaja en una copia aislada del repo (*worktree*). El flujo incluido, **De issue a PR**, planifica, implementa, corre los checks de la [receta del repo](.clanker/recipe.json) y revisa los cambios con cuatro agentes en paralelo.
 3. **Recibes un PR para revisar.** Yard arma los commits, abre el PR en draft y sigue la CI y el feedback del bot de review, si lo configuraste. Si el flujo necesita tu criterio, solo esa corrida espera en la Bandeja.
 
+En **De issue a PR**, si aceptas publicar un borrador con hallazgos pendientes, Yard recuerda tu decisión durante esa corrida. Tras un rebase solo te pregunta por hallazgos nuevos o que subieron de amarillo a rojo. Los checks fallidos se deciden aparte.
+
 Si el check del bot se llama igual que el comando de review y falla sin responder, Yard vuelve a pedir la review hasta dos veces por flujo de feedback. Si sigue fallando, te avisa en la Bandeja.
 
 En **Bandeja**, abre una decisión para ver el motivo, las opciones y, si hay plazo, qué ocurre si no respondes. Un flujo puede indicar `contextFrom` en un `gate` para mostrar el diagnóstico de otro nodo de la misma corrida en vez del paso inmediatamente anterior. Las notas que no requieren respuesta se leen en la corrida y en el PR.

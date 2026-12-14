@@ -70,7 +70,7 @@ import {
   type StepRow,
 } from "./engine-shared";
 import { createRunCommands } from "./commands";
-import { createGates, decisionContext } from "./gates";
+import { createGates, decisionContext, unacceptedFindings } from "./gates";
 import { createRunFamily } from "./run-family";
 import { createSubjects, hasWaiting, type SubjectsDeps } from "./subjects";
 
@@ -1002,6 +1002,11 @@ export function createEngine(deps: EngineDeps): Engine {
     if (node.type === "wait") return enterWait(job, node.event, input);
     if (node.type === "gate") {
       const source = node.contextFrom ? lastDone(run.id, node.contextFrom) : step.prevStepRunId && selectStep(step.prevStepRunId);
+      if (source && node.acceptFindings && step.visit > 1) {
+        const findings = unacceptedFindings(store, step, node.acceptFindings, source, selectStep, readArtifact);
+        if (findings?.length === 0) return { kind: "outcome", outcome: node.acceptFindings };
+        if (findings) return openGate(job, node, input, decisionContext(store, source.id, source.outputHash, () => ({ findings })));
+      }
       return openGate(job, node, input, source ? decisionContext(store, source.id, source.outputHash, readArtifact) : "");
     }
 

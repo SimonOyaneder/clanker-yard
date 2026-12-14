@@ -95,6 +95,8 @@ const GateNode = z.strictObject({
   question: Value,
   /** Nodo que explica la decisión. Por defecto, el paso que llegó al gate. */
   contextFrom: NodeId.optional(),
+  /** Opción que acepta los hallazgos del paso anterior para las próximas visitas de esta corrida. */
+  acceptFindings: Outcome.optional(),
   options: z.array(z.strictObject({ id: Outcome, label: z.string().min(1) })).min(1),
   default: Outcome.optional(),
 });

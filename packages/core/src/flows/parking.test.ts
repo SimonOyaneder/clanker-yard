@@ -62,6 +62,38 @@ const plain = {
 };
 
 describe("gate", () => {
+  test("tras sincronizar solo pregunta por hallazgos nuevos o agravados de la misma corrida", async () => {
+    const h = harness();
+    const a = { id: "a", severity: "yellow", claim: "Primero" };
+    const b = { id: "b", severity: "yellow", claim: "Segundo" };
+    const rounds = [[a], [a], [a, b], [{ ...a, severity: "red" }, b], [a]];
+    h.action("review", ["changes", "ok"], () => {
+      const findings = rounds.shift();
+      return findings ? { outcome: "changes", output: { findings } } : { outcome: "ok" };
+    });
+    h.save({
+      ...gated,
+      nodes: {
+        prep: { type: "action", action: "review", args: {}, on: { changes: "ask", ok: "@done" } },
+        ask: { ...gated.nodes.ask, acceptFindings: "go", on: { go: { to: "prep", maxRounds: 6, exhausted: "@blocked" }, stop: "@blocked" } },
+      },
+    });
+    const id = h.startIn("gated", "ENG-1");
+    for (const claim of ["Primero", "Segundo", "Primero"]) {
+      await vi.waitFor(() => expect(h.pending(id)).toHaveLength(1), WAIT);
+      const [decision] = h.pending(id);
+      expect(decision?.body).toContain(claim);
+      expect(decision?.body).not.toContain(claim === "Primero" ? "Segundo" : "Primero");
+      h.flows.resolveGate(decision!.id, "go", "ui");
+    }
+    await vi.waitFor(() => expect(h.flows.getRun(id).status).toBe("done"), WAIT);
+    expect(h.decisionsOf(id)).toHaveLength(3);
+    rounds.push([a]);
+    const other = h.startIn("gated", "ENG-2");
+    await h.finished(other);
+    expect(h.pending(other)).toHaveLength(1);
+  });
+
   test("estaciona solo su corrida: otra del mismo proyecto sigue y el proyecto no se pausa", async () => {
     const h = harness();
     h.save(gated);
