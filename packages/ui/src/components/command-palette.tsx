@@ -125,11 +125,10 @@ export function CommandPalette({ open, onOpenChange, projects, current, runs, is
         {onDecision ? (
           <CommandGroup heading="Esta decisión">
             {optionsOf(onDecision.decision)
-              .slice(0, 9)
               .map((option, i) => (
                 <CommandItem key={option} value={`decisión opción ${optionLabel(onDecision.decision, option)}`} onSelect={run(() => onDecision.onResolve(onDecision.decision, option))}>
                   <Check /> {optionLabel(onDecision.decision, option)}
-                  <CommandShortcut>{i + 1}</CommandShortcut>
+                  {i < 9 ? <CommandShortcut>{i + 1}</CommandShortcut> : null}
                 </CommandItem>
               ))}
             {takesText(onDecision.decision) ? (

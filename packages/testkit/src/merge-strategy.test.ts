@@ -363,6 +363,7 @@ describe("un repo sin merge-queue no aplica la estrategia", () => {
     expect(mergeComments(pr)).toEqual([]);
     const [decision] = pending();
     expect(decision).toMatchObject({ title: "Mergear secret-project#1 en GitHub" });
+    expect(decision!.body).toContain("Elegir una opción aquí solo cierra la pregunta");
     expect(JSON.parse(decision!.options)).toEqual([BUTTON_OPTION, WAIT_OPTION]);
   });
 

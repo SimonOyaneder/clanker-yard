@@ -70,6 +70,8 @@ test("las que estacionan una corrida van primero y la primera está a la vista c
   expect(titles().slice(0, 2)).toEqual(["¿Publico el PR de ENG-9190 como draft?", "La corrida llegó a su tope"])
   const detail = screen.getByRole("article", { name: "¿Publico el PR de ENG-9190 como draft?" })
   expect(within(detail).getByText("Estaciona ENG-9190")).toBeTruthy()
+  expect(within(detail).getByText(/Los checks pasaron/)).toBeTruthy()
+  expect(within(detail).queryByText(/draft: Publicar/)).toBeNull()
   const options = within(within(detail).getByRole("group", { name: "Opciones" })).getAllByRole("button")
   expect(options.slice(0, 3).map((b) => b.textContent)).toEqual(["1Publicar como draft y pedir /review", "2Publicar listo para revisar", "3No publicar todavía"])
 })

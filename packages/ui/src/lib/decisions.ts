@@ -28,20 +28,27 @@ export const KIND_LABEL: Record<DecisionKind, string> = {
 }
 
 export const KIND_HINT: Record<DecisionKind, string> = {
-  gate: "Un gate del flujo: la corrida espera tu respuesta, estacionada, y sigue por la opción que elijas.",
-  needs_human: "Un paso no pudo seguir o la corrida llegó a su tope de gasto: espera estacionada a que decidas qué hacer.",
+  gate: "La corrida espera que elijas cómo seguir.",
+  needs_human: "Un paso no pudo seguir o la corrida llegó a su límite de gasto o de pasos.",
   review_note: "Algo que dejó la revisión (un hallazgo sin resolver, un CI rojo ajeno). La corrida siguió sin esperarla.",
   note: "Un aviso o una propuesta del sistema. No detiene nada.",
-  question: "Una pregunta de un agente que no bloquea su corrida.",
+  question: "Elige el repositorio o decide qué hacer con un PR. Las demás corridas siguen.",
   alert: "Algo del entorno que pide tu atención (una credencial vencida, un breaker abierto). Lo demás sigue corriendo.",
 }
 
 const FORCE = "force:"
 
+/** Los gates antiguos solo tienen etiquetas. El diagnóstico empieza después de la línea vacía. */
+export function decisionDetail(decision: Pick<Decision, "kind" | "body">): string {
+  if (decision.kind !== "gate") return decision.body
+  const split = decision.body.indexOf("\n\n")
+  return split < 0 ? "" : decision.body.slice(split + 2)
+}
+
 /** Cómo se lee una opción de `decision.options`. En un gate el cuerpo trae una línea `id: etiqueta` por opción. */
 export function optionLabel(decision: Pick<Decision, "kind" | "body">, option: string): string {
   if (decision.kind === "gate") {
-    const line = decision.body.split("\n").find((l) => l.startsWith(`${option}: `))
+    const line = decision.body.split("\n\n", 1)[0]?.split("\n").find((l) => l.startsWith(`${option}: `))
     return line ? line.slice(option.length + 2) : option
   }
   if (decision.kind === "needs_human") {
@@ -67,9 +74,9 @@ export function optionsOf(decision: Pick<Decision, "kind" | "options">): string[
   return isBlocking(decision) || decision.kind === "alert" ? [] : [SEEN]
 }
 
-/** "Responder…" con texto libre: lo que no bloquea y no se cierra solo. */
+/** Con opciones concretas, un texto libre cerraría la pregunta sin ejecutar ninguna acción. */
 export const takesText = (decision: Pick<Decision, "kind" | "status" | "options">) =>
-  decision.status === "pending" && !isBlocking(decision) && decision.kind !== "alert" && !decision.options.includes(APPROVE_LOCAL_PUBLISH)
+  decision.status === "pending" && !isBlocking(decision) && decision.kind !== "alert" && !decision.options.length
 
 /** Lo que se eligió o respondió, para leerlo en las resueltas. */
 export function resolutionText(decision: Decision): string | null {
@@ -117,6 +124,6 @@ export const RESOLVED_HINT: Record<Decision["status"], string> = {
   accepted: "Alguien la aceptó.",
   rejected: "Alguien la rechazó.",
   answered: "Alguien eligió una opción o respondió.",
-  expired: "Nadie respondió a tiempo: el flujo siguió solo por su opción por defecto.",
-  superseded: "Ya no había nada que decidir: la corrida se canceló antes de que alguien respondiera.",
+  expired: "Se cumplió el plazo para responder.",
+  superseded: "La situación cambió y ya no hace falta responder.",
 }

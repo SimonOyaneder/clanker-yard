@@ -6,7 +6,7 @@ import { nextRetry, RetryBreakerButton, useRetryBreaker } from "@/components/pro
 import { useNow } from "@/hooks/use-now"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
-import { isBlocking, isDestructive, optionLabel, optionsOf, RESOLVED_HINT, RESOLVED_LABEL, resolutionText, takesText } from "@/lib/decisions"
+import { decisionDetail, isBlocking, isDestructive, optionLabel, optionsOf, RESOLVED_HINT, RESOLVED_LABEL, resolutionText, takesText } from "@/lib/decisions"
 import { absolute, tone } from "@/lib/format"
 
 interface Props {
@@ -37,8 +37,7 @@ export function DecisionItem({ decision, scope, responding, onRespondingChange, 
   const options = optionsOf(decision)
   const canRespond = takesText(decision)
   const resolvesItself = pending && decision.kind === "alert" && options.length === 0
-  // Un gate guarda sus opciones en el cuerpo, una línea por opción: ya están como botones.
-  const context = decision.kind === "gate" ? "" : decision.body
+  const context = decisionDetail(decision)
 
   return (
     <article aria-label={decision.title} className="flex flex-col gap-4">
@@ -56,7 +55,7 @@ export function DecisionItem({ decision, scope, responding, onRespondingChange, 
         <h2 className="text-base font-semibold wrap-anywhere text-balance">{decision.title}</h2>
       </header>
 
-      {context ? <p className="text-[13px] leading-relaxed wrap-anywhere whitespace-pre-wrap text-muted-foreground">{context}</p> : null}
+      {context ? <p className="text-[13px] leading-relaxed wrap-anywhere whitespace-pre-wrap">{context}</p> : null}
 
       {resolvesItself ? (
         <div className="flex flex-col gap-2">
@@ -80,9 +79,9 @@ export function DecisionItem({ decision, scope, responding, onRespondingChange, 
         ) : (
           <div className="flex flex-col gap-2">
             <div role="group" aria-label="Opciones" className="flex flex-wrap items-center gap-2">
-              {options.slice(0, 9).map((option, i) => (
-                <Button key={option} variant={isDestructive(option) ? "outline" : i === 0 ? "default" : "secondary"} className="max-lg:h-auto max-lg:min-h-11 max-lg:w-full max-lg:justify-start max-lg:py-2 max-lg:text-left max-lg:wrap-anywhere max-lg:whitespace-normal" onClick={() => onResolve(option)}>
-                  <Shortcut keys={String(i + 1)} className="opacity-70" />
+              {options.map((option, i) => (
+                <Button key={option} variant={isDestructive(option) ? "outline" : i === 0 ? "default" : "secondary"} className="h-auto max-w-full py-2 text-left wrap-anywhere whitespace-normal max-lg:min-h-11 max-lg:w-full max-lg:justify-start" onClick={() => onResolve(option)}>
+                  {i < 9 ? <Shortcut keys={String(i + 1)} className="opacity-70" /> : null}
                   {optionLabel(decision, option)}
                 </Button>
               ))}
@@ -103,7 +102,8 @@ export function DecisionItem({ decision, scope, responding, onRespondingChange, 
             </div>
             {isBlocking(decision) ? (
               <p className="text-xs text-muted-foreground">
-                Elegir una opción devuelve la corrida a la cola de su carril. Tienes unos segundos para deshacerlo<span className="hidden lg:inline"> con Z</span>.
+                {decision.kind === "needs_human" && options.some((o) => o.startsWith("force:")) ? "«Seguir como» usa ese resultado sin volver a ejecutar el paso. " : null}
+                Tienes unos segundos para deshacer tu elección<span className="hidden lg:inline"> con Z</span>.
               </p>
             ) : null}
           </div>

@@ -192,6 +192,9 @@ const topLevel = (run: RunView) => run.steps.map((s) => s.nodeId).filter((id) =>
 const notes = (store: Store, runId: RunId) =>
   store.events.since(0, { types: ["decision.opened"] }).filter((e) => e.runId === runId).map((e) => (e.payload as { title: string }).title);
 
+const gateBody = (store: Store, runId: RunId) =>
+  store.db.$client.prepare("select body from decisions where run_id = ? and kind = 'gate' and status = 'pending'").get(runId)?.body;
+
 describe("validación", () => {
   test.each([false, true])("las dos plantillas validan y se guardan (acciones y waits reales donde existen: %s)", async (real) => {
     const { flows } = await setup({ real, waits: real });
@@ -240,6 +243,10 @@ describe("de-issue-a-pr con el runtime fake", () => {
 
     expect(run.status).toBe(status);
     expect(nodes).toEqual(["ws", "plan", "plan-check", ...(status === "parked" ? ["plan-decision"] : [])]);
+    if (status === "parked") {
+      expect(gateBody(store, run.id)).toContain("Falta decidir el contrato del consumidor anterior");
+      expect(gateBody(store, run.id)).toContain("Terminar sin implementar");
+    }
     expect(stubs.calls["pr.publish"]).toBeUndefined();
   });
 
@@ -315,6 +322,7 @@ describe("de-issue-a-pr con el runtime fake", () => {
     expect(stubs.calls["pr.publish"]).toBeUndefined();
     const decision = store.events.since(0, { runId }).find((e) => isEventOf(e, "decision.opened"));
     if (!decision || !isEventOf(decision, "decision.opened")) throw new Error("No se abrió la decisión de review");
+    expect(gateBody(store, runId)).toContain("app/models/transfer.rb:42: Falta validar el monto");
     flows.resolveGate(decision.payload.decisionId, "continue", "ui");
     await vi.waitFor(() => expect(flows.getRun(runId).status).toBe("done"), { timeout: 10_000 });
     expect(stubs.calls["pr.publish"]).toHaveLength(1);
@@ -343,6 +351,7 @@ describe("de-issue-a-pr con el runtime fake", () => {
     expect(nodes.slice(-8)).toEqual(["checks", "fix", "checks", "fix", "checks", "fix", "checks", "checks-exhausted"]);
     const decision = store.events.since(0, { runId }).find((e) => isEventOf(e, "decision.opened"));
     if (!decision || !isEventOf(decision, "decision.opened")) throw new Error("No se abrió la decisión de checks");
+    expect(gateBody(store, runId)).toContain("1 test rojo");
     flows.resolveGate(decision.payload.decisionId, "stop", "ui");
     expect(flows.getRun(runId).outcome).toBe("blocked");
     expect(stubs.calls["pr.publish"]).toBeUndefined();

@@ -1,6 +1,6 @@
 import { APPROVE_LOCAL_PUBLISH, DECLINE_LOCAL_PUBLISH, type Decision } from "@clanker/api"
 import { expect, test } from "vitest"
-import { isDestructive, optionLabel, optionsOf, parksRun, resolutionText, resolvedToday, SEEN, takesText, visibleDecisions } from "@/lib/decisions"
+import { decisionDetail, isDestructive, optionLabel, optionsOf, parksRun, resolutionText, resolvedToday, SEEN, takesText, visibleDecisions } from "@/lib/decisions"
 
 const NOW = Date.parse("2026-11-15T12:00:00Z")
 
@@ -26,6 +26,11 @@ test("las opciones de un gate se leen con la etiqueta de su cuerpo y las de un n
   const gate = decision(1, { kind: "gate", body: "go: Seguir con el PR\nstop: Parar", options: ["go", "stop"] })
   expect(optionLabel(gate, "go")).toBe("Seguir con el PR")
   expect(optionLabel(gate, "otra")).toBe("otra")
+  expect(decisionDetail(gate)).toBe("")
+  const detail = "Falta decidir el contrato.\n\nstop: esto no es un botón"
+  const withReport = { ...gate, body: `${gate.body}\n\n${detail}` }
+  expect(decisionDetail(withReport)).toBe(detail)
+  expect(optionLabel(withReport, "stop")).toBe("Parar")
 
   const stuck = decision(2, { kind: "needs_human", options: ["retry", "force:ok", "cancel"] })
   expect(["retry", "force:ok", "cancel"].map((o) => optionLabel(stuck, o))).toEqual(["Reintentar el paso", 'Seguir como "ok"', "Cancelar la corrida"])
@@ -43,6 +48,7 @@ test("una alerta sin opciones, como la de un breaker, no se resuelve a mano ni a
   expect(optionsOf(alert)).toEqual([])
   expect(takesText(alert)).toBe(false)
   expect(takesText(decision(2))).toBe(true)
+  expect(takesText(decision(4, { kind: "question", options: ["frontend", "backend"] }))).toBe(false)
   expect(takesText(decision(3, { kind: "gate" }))).toBe(false)
 })
 

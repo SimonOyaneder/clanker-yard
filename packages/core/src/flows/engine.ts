@@ -70,7 +70,7 @@ import {
   type StepRow,
 } from "./engine-shared";
 import { createRunCommands } from "./commands";
-import { createGates } from "./gates";
+import { createGates, decisionContext } from "./gates";
 import { createRunFamily } from "./run-family";
 import { createSubjects, hasWaiting, type SubjectsDeps } from "./subjects";
 
@@ -1000,7 +1000,10 @@ export function createEngine(deps: EngineDeps): Engine {
     markRunning(job, inputHash);
     // En un wait `timeoutSec` es el plazo de la espera (`deadline`), no un límite a esta ejecución.
     if (node.type === "wait") return enterWait(job, node.event, input);
-    if (node.type === "gate") return openGate(job, node, input);
+    if (node.type === "gate") {
+      const source = node.contextFrom ? lastDone(run.id, node.contextFrom) : step.prevStepRunId && selectStep(step.prevStepRunId);
+      return openGate(job, node, input, source ? decisionContext(store, source.id, source.outputHash, readArtifact) : "");
+    }
 
     const timeoutSec = node.timeoutSec ?? (node.type === "action" ? actions.get(node.action)?.timeoutSec : undefined);
     const timer =
@@ -1337,7 +1340,7 @@ export function createEngine(deps: EngineDeps): Engine {
   ): void {
     const edge = edgeFor(node, outcome);
     const taken = edge === undefined ? undefined : takeEdge(edge, `${step.nodeId}.${outcome}`, run.rounds, run.params);
-    const message = error ?? (taken ? undefined : `el nodo "${step.nodeId}" no tiene edge para el outcome "${outcome}"`);
+    const message = error ?? (taken ? undefined : `El paso devolvió "${outcome}" y el flujo no indica cómo seguir con ese resultado.`);
     const cost = closeStep(tx, run, step, {
       status: taken ? "done" : "failed",
       outcome,
@@ -1347,7 +1350,10 @@ export function createEngine(deps: EngineDeps): Engine {
       reported,
     });
 
-    if (!taken) return parkForHuman(tx, run, step, node, message ?? "");
+    if (!taken) {
+      const detail = error ? "" : decisionContext(store, step.id, outputHash, readArtifact);
+      return parkForHuman(tx, run, step, node, [detail, message].filter(Boolean).join("\n\n"));
+    }
     follow(tx, run, step, taken, cost);
   }
 

@@ -201,7 +201,7 @@ Por cada entrada de \`issueDoubts\` verifica la evidencia en el código. Para la
 
 \`outcome\`:
 - \`covered\` solo si el objetivo completo ya está satisfecho: para cada criterio cita la evidencia del resultado actual (caller y prueba o restricción). Que una rama sea inalcanzable, o que falte un caller hoy, no demuestra que la capacidad pedida ya exista.
-- \`needs-decision\` si resolverlo exige elegir un contrato, alcance o permiso que la issue y el repo no determinan. Pon la pregunta en \`summary\` y en \`corrections\` la decisión pendiente con sus opciones y resultados observables: este último campo llega al dev cuando vuelve a planificar.
+- \`needs-decision\` si resolverlo exige elegir un contrato, alcance o permiso que la issue y el repo no determinan. La persona lee \`summary\` en la Bandeja: empieza con la pregunta concreta y explica en una frase qué impide avanzar. En la primera entrada de \`corrections\` indica qué aclarar en la issue, las opciones y qué cambia para el usuario en cada caso. Este campo también llega al dev cuando vuelve a planificar.
 - \`changes\` si el trabajo sí procede pero el plan debe rehacerse con evidencia del repo.
 - \`ok\` si hay un cambio alcanzable que hace falta y el plan permite implementarlo, con o sin correcciones menores.`;
 

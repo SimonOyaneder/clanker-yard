@@ -138,6 +138,7 @@ describe("rebase-conflicto con el core real", () => {
     ]);
     const [gate] = await client.decisions.list({ runId: runId, status: ["pending"] });
     expect(gate).toMatchObject({ kind: "gate", options: ["continue", "abort"] });
+    expect(gate?.body).toContain("La base crea la transfer `pending` y el PR `created`");
     // El PR sigue en conflicto, en el remoto y en GitHub: nada se pusheó.
     expect(scenario!.remoteLog(branch)).toEqual(published);
     expect(scenario!.pr().node().mergeable).toBe("CONFLICTING");

@@ -79,10 +79,10 @@ export const DE_ISSUE_A_PR: FlowDef = {
     },
     "plan-decision": {
       type: "gate",
-      question: "El plan no tiene un cambio justificado. Revisa el reporte de plan-check: ¿se aclaró la issue para volver a planificar?",
+      question: "Falta aclarar la issue antes de implementar. ¿Ya se puede volver a planificar?",
       options: [
         { id: "replan", label: "Ya aclaré la issue: volver a planificar" },
-        { id: "leave", label: "Dejar la corrida bloqueada sin implementar" },
+        { id: "leave", label: "Terminar sin implementar" },
       ],
       timeoutSec: 86_400,
       default: "leave",
@@ -110,8 +110,8 @@ export const DE_ISSUE_A_PR: FlowDef = {
         },
       },
     },
-    "checks-exhausted": exhaustedGate("Los checks siguen rojos tras agotar los intentos. ¿Continuar con las reviews y permitir publicar el draft con esos checks rojos?", "reviews"),
-    "reviews-exhausted": exhaustedGate("Quedan hallazgos rojos o amarillos tras agotar las rondas de review. ¿Permitir publicar el draft con esos hallazgos abiertos?", "sync"),
+    "checks-exhausted": exhaustedGate("Se agotaron los intentos de corregir los checks. ¿Seguir con las revisiones y permitir un borrador con checks fallidos?", "reviews"),
+    "reviews-exhausted": exhaustedGate("Se agotaron las rondas de revisión. ¿Permitir un borrador con estos hallazgos pendientes?", "sync"),
     fix: {
       type: "agent",
       role: "dev",
@@ -211,10 +211,10 @@ export const PR_FEEDBACK: FlowDef = {
     },
     "bot-failed": {
       type: "gate",
-      question: "El bot de review volvió a fallar sin responder. Se agotaron los dos reintentos automáticos.",
+      question: "El bot de review volvió a fallar tras dos reintentos. ¿Seguir con el CI sin esperar su revisión?",
       options: [
-        { id: "continue", label: "Ya lo resolví, revisar el CI" },
-        { id: "leave", label: "Lo reviso yo" },
+        { id: "continue", label: "Seguir con el CI" },
+        { id: "leave", label: "Terminar y revisar manualmente" },
       ],
       timeoutSec: 86_400,
       default: "leave",
@@ -383,7 +383,7 @@ export const PR_FEEDBACK: FlowDef = {
     "ci-unsure": {
       type: "gate",
       question:
-        "El CI quedó rojo y el triage no pudo saber si lo causó el cambio (su reporte dice qué le faltó). ¿Lo arregla el dev o lo dejo así?",
+        "Falló el CI y no está claro si lo causó el cambio. ¿Quién revisa la falla?",
       options: [
         { id: "fix", label: "Que el dev lo arregle" },
         { id: "leave", label: "Dejarlo así: lo reviso yo" },
@@ -469,7 +469,7 @@ export const REBASE_CONFLICTO: FlowDef = {
     "rebase-error": {
       type: "gate",
       question:
-        "El rebase falló sin conflicto (ver el error del paso): se abortó y la branch quedó como estaba. ¿Lo reintento o dejo el PR en conflicto?",
+        "El rebase falló y se revirtió. La rama quedó como estaba. ¿Reintentar?",
       options: [
         { id: "retry", label: "Reintentar el rebase" },
         { id: "leave", label: "Dejar el PR en conflicto" },
@@ -500,7 +500,8 @@ export const REBASE_CONFLICTO: FlowDef = {
     },
     ask: {
       type: "gate",
-      question: "El PR ya no está en draft y el proyecto pide confirmar antes de rebasearlo (rebaseNonDraft: ask). El conflicto ya está resuelto en el worktree. ¿Sigo con el rebase?",
+      contextFrom: "resolve",
+      question: "El conflicto se resolvió localmente. El PR ya no es borrador y el proyecto pide confirmación. ¿Continuar el rebase y actualizar la rama del PR?",
       options: [
         { id: "continue", label: "Seguir con el rebase" },
         { id: "abort", label: "Dejar el PR en conflicto" },
@@ -509,8 +510,9 @@ export const REBASE_CONFLICTO: FlowDef = {
     },
     "behavior-gate": {
       type: "gate",
+      contextFrom: "resolve",
       question:
-        "Resolver el conflicto exige decidir comportamiento y el PR ya no está en draft. El agente dejó la resolución más conservadora (ver su nota). ¿Sigo con el rebase?",
+        "Resolver el conflicto cambia el comportamiento del PR. ¿Continuar el rebase y actualizar la rama con esta solución?",
       options: [
         { id: "continue", label: "Seguir con esa resolución" },
         { id: "abort", label: "Dejar el PR en conflicto" },
@@ -1092,7 +1094,7 @@ export const COUNCIL: FlowDef = {
     "ci-unsure": {
       type: "gate",
       question:
-        "El CI quedó rojo y el triage no pudo saber si lo causó el cambio (su reporte dice qué le faltó). ¿Lo arregla el dev o lo dejo así?",
+        "Falló el CI y no está claro si lo causó el cambio. ¿Quién revisa la falla?",
       options: [
         { id: "fix", label: "Que el dev lo arregle" },
         { id: "leave", label: "Dejarlo así: lo reviso yo" },

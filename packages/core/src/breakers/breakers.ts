@@ -200,9 +200,7 @@ export function createBreakers({ store, runtimes, probe, label = (scope) => scop
       const decision = openDecision(tx, {
         kind: "alert",
         title: `Pausado: ${label(scope)}`,
-        body:
-          `${reason}\n\nSolo se pausa lo que depende de esto; lo demás sigue. ` +
-          `Se vuelve a probar a las ${new Date(nextProbeAt).toISOString()} y se reanuda solo cuando la causa se va.`,
+        body: `${reason}\n\nSolo se pausan los pasos que dependen de ${label(scope)}. Yard los reanuda automáticamente cuando se recupera.`,
       });
       const entry: OpenBreaker = { scope, cause, reason, openedAt: at, probes: 0, nextProbeAt, decisionId: decision.id };
       // Antes del evento: quien escucha `breaker.opened` ya ve el breaker abierto.

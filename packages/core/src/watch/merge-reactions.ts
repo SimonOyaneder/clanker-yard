@@ -89,10 +89,14 @@ export function startMergeReactions({ store, repos, packs, prs, connections, err
     const approvers = state.approvers.map((login) => `@${login}`).join(", ");
     const risk = Object.entries(state.signals).map(([signal, level]) => `${signal} ${level}`);
     const body = [
-      `Aprobado por ${approvers || "nadie"}, CI verde y sin comentarios pendientes de humanos.`,
+      state.title,
+      approvers ? `Aprobado por ${approvers}.` : "Sin aprobaciones registradas.",
+      `CI: ${{ none: "sin checks", pending: "en curso", green: "verde", red: "fallido" }[state.ci.state]}. Hilos abiertos de personas: ${state.threads.humanOpen}.`,
       ...(risk.length > 0 ? [`Señales: ${risk.join(", ")}.`] : []),
       `https://github.com/${ref.repo}/pull/${ref.number} (head ${state.headSha.slice(0, 7)})`,
-      "Estaciona solo este PR: nada más espera.",
+      strategy
+        ? `Si aceptas, Yard volverá a verificar el PR y comentará ${strategy.command} con tu cuenta solo si sigue listo y en el mismo commit.`
+        : "El merge se hace en GitHub. Elegir una opción aquí solo cierra la pregunta.",
     ].join("\n");
     const projectId = row.runId ? store.db.select({ id: runs.projectId }).from(runs).where(eq(runs.id, row.runId)).get()?.id : undefined;
 

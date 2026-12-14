@@ -10,6 +10,8 @@ Clanker Yard es una app para macOS que convierte issues de Linear o de una cola 
 
 Si el check del bot se llama igual que el comando de review y falla sin responder, Yard vuelve a pedir la review hasta dos veces por flujo de feedback. Si sigue fallando, te avisa en la Bandeja.
 
+En **Bandeja**, abre una decisión para ver el motivo, las opciones y, si hay plazo, qué ocurre si no respondes. Un flujo puede indicar `contextFrom` en un `gate` para mostrar el diagnóstico de otro nodo de la misma corrida en vez del paso inmediatamente anterior. Las notas que no requieren respuesta se leen en la corrida y en el PR.
+
 ## Qué puedes hacer
 
 - **Trabajar en paralelo:** priorizar issues, respetar sus dependencias y reservar cupos separados para desarrollo y mantenimiento de PRs.

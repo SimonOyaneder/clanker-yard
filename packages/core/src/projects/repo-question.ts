@@ -50,7 +50,7 @@ export function chosenRepos(store: Store, repos: Repos, project: ProjectRepos): 
  * Deja en la bandeja la pregunta de qué repo del proyecto es la issue (una `question` con los nombres de
  * los repos como opciones) si no hay una pendiente. Responderla la saca de `ambiguous` en el próximo tick.
  */
-export function askWhichRepo(store: Store, repos: Repos, project: ProjectRepos & { slug: string }, issue: { id: IssueId; ref: { key: string } }): void {
+export function askWhichRepo(store: Store, repos: Repos, project: ProjectRepos & { slug: string }, issue: { id: IssueId; title: string; ref: { key: string } }): void {
   const subject = { type: "issue", id: issue.id } as const;
   store.tx((tx) => {
     const pending = tx.db
@@ -65,7 +65,7 @@ export function askWhichRepo(store: Store, repos: Repos, project: ProjectRepos &
       projectId: project.id,
       subject,
       title: `${QUESTION}${issue.ref.key}?`,
-      body: `Ningún label de ${issue.ref.key} calza con un repo del proyecto ${project.slug}. Elige el repo donde corre; si toca varios, agrega sus labels a \`repos\` con projects.update.`,
+      body: `${issue.title}\n\nLas etiquetas de ${issue.ref.key} no identifican un repo de ${project.slug}. Elige uno para que la issue pueda arrancar. Si toca varios, configura las etiquetas de cada repo en el proyecto y agrégalas a la issue.`,
       options: project.repos.map(({ repoId }) => repoOption(repos, project, repoId)),
     });
   });

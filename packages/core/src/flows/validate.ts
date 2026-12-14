@@ -274,6 +274,9 @@ export function validateFlow(def: FlowDef, catalog: Catalog): Validation {
       }
       case "gate": {
         checkRefsIn(node.question, [...path, "question"], id, inline);
+        if (node.contextFrom !== undefined && !nodes.has(node.contextFrom)) {
+          fail([...path, "contextFrom"], `el nodo "${node.contextFrom}" no existe`);
+        }
         outcomes = node.options.map((option) => option.id);
         outcomes.forEach((option, i) => {
           if (outcomes?.indexOf(option) !== i) fail([...path, "options", i, "id"], `la opción "${option}" está repetida`);

@@ -1,8 +1,8 @@
-import { type DecisionId, type Origin, type RunId, type StepRunId } from "@clanker/api";
-import { and, asc, eq, inArray, isNotNull, isNull, lte } from "drizzle-orm";
+import { type ArtifactHash, type DecisionId, type Origin, type RunId, type StepRunId } from "@clanker/api";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lte } from "drizzle-orm";
 import { closeDecision } from "../decisions/decisions";
-import type { Defs } from "../defs/defs";
-import { decisions, runs, stepRuns } from "../store/schema";
+import { isRecord, type Defs } from "../defs/defs";
+import { agentSessions, decisions, runs, stepRuns } from "../store/schema";
 import type { Store, Tx } from "../store/store";
 import { edgeFor, takeEdge } from "./edges";
 import {
@@ -23,6 +23,49 @@ import {
 } from "./engine-shared";
 import type { RunFamily } from "./run-family";
 import { loanOf, type createSubjects } from "./subjects";
+
+/** El resumen vive en la sesión, no en el output. Solo mostramos campos de diagnóstico, nunca el brief o el payload entero. */
+export function decisionContext(store: Store, id: StepRunId, hash: ArtifactHash | null | undefined, read: (hash: ArtifactHash) => unknown): string {
+  const report = store.db.select({ report: agentSessions.report }).from(agentSessions)
+    .where(and(eq(agentSessions.stepRunId, id), isNotNull(agentSessions.report)))
+    .orderBy(desc(agentSessions.id)).get()?.report;
+  const lines: string[] = [];
+  if (isRecord(report) && typeof report.summary === "string") lines.push(report.summary.trim());
+  let output: unknown;
+  try {
+    output = hash && read(hash);
+  } catch {
+    lines.push("No se pudo leer el resultado del paso. Abre la corrida para revisar el detalle.");
+  }
+  if (isRecord(output)) {
+    for (const key of ["failures", "reason", "error"]) {
+      const text = output[key];
+      if (typeof text === "string") lines.push(text.trim());
+    }
+    if (Array.isArray(output.corrections)) {
+      for (const text of output.corrections) if (typeof text === "string") lines.push(`• ${text}`);
+    }
+    if (Array.isArray(output.findings)) {
+      for (const item of output.findings) {
+        if (!isRecord(item) || typeof item.claim !== "string" || item.severity === "white") continue;
+        const location = typeof item.path === "string" ? `${item.path}${typeof item.line === "number" ? `:${item.line}` : ""}: ` : "";
+        lines.push(`• ${location}${item.claim}`);
+      }
+    }
+    if (Array.isArray(output.items)) {
+      for (const item of output.items) {
+        if (isRecord(item) && item.verdict === "unknown" && typeof item.reply === "string") lines.push(`• ${item.reply}`);
+      }
+    }
+  }
+  if (isRecord(report) && Array.isArray(report.decisions)) {
+    for (const note of report.decisions) {
+      if (isRecord(note) && typeof note.title === "string" && typeof note.body === "string") lines.push(`${note.title}: ${note.body}`);
+    }
+  }
+  const text = [...new Set(lines.filter(Boolean))].join("\n");
+  return text.length > 3000 ? `${text.slice(0, 3000)}…\nAbre la corrida para ver el resto.` : text;
+}
 
 /**
  * Los gates y las decisiones que estacionan una corrida (`gate`, `needs_human`): abrirlos, vencerlos, resolverlos y
@@ -51,7 +94,7 @@ export function createGates({
    * `gate` y la corrida queda parked, todo en una transacción. Solo esta corrida espera: no retiene
    * slot ni cupo, y el worktree sigue suyo. Lo cierra `resolveGate` o el vencimiento del plazo.
    */
-  function openGate(job: Job, node: GateNode, question: unknown): Settled {
+  function openGate(job: Job, node: GateNode, question: unknown, context: string): Settled {
     const { run, step } = job;
     const deadline = node.timeoutSec === undefined ? null : now() + node.timeoutSec * 1000;
     store.tx((tx) => {
@@ -63,11 +106,17 @@ export function createGates({
         .get();
       if (!waiting) throw new StaleStepError(step.id);
       tx.emit({ type: "step.waiting", origin: "core", ...scopeOf(run, step.id), payload: { ...stepPayload(step), waitKey: null, deadline } });
+      const labels = node.options.map((option) => `${option.id}: ${option.label.replace(/[\r\n]+/g, " ")}`).join("\n");
+      const fallback = node.options.find((option) => option.id === node.default);
+      const until = deadline === null ? "" : new Date(deadline).toLocaleString("es-CL", { timeZone: "UTC", dateStyle: "medium", timeStyle: "medium" });
+      const timeout = until ? `Plazo: ${until} UTC. ${fallback ? `Sin respuesta, se aplica «${fallback.label}».` : "Sin respuesta, vence la decisión."}` : "";
+      const pr = run.params.pr;
+      const target = isRecord(pr) && typeof pr.repo === "string" && typeof pr.number === "number" ? `${pr.repo}#${pr.number}` : "";
       park(tx, run, step, {
         reason: "gate",
         kind: "gate",
         title: typeof question === "string" ? question : JSON.stringify(question),
-        body: node.options.map((option) => `${option.id}: ${option.label}`).join("\n"),
+        body: [labels, target, context, timeout].filter(Boolean).join("\n\n"),
         options: node.options.map((option) => option.id),
       });
     });

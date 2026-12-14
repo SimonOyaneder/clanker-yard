@@ -228,7 +228,7 @@ export function createMemoryAppData(now = Date.now()): AppData & ChatData {
     decision(1, {
       kind: "gate",
       title: "¿Publico el PR de ENG-9190 como draft?",
-      body: "draft: Publicar como draft y pedir /review\nready: Publicar listo para revisar\nskip: No publicar todavía",
+      body: "draft: Publicar como draft y pedir /review\nready: Publicar listo para revisar\nskip: No publicar todavía\n\nLos checks pasaron. Falta decidir si el PR está listo para revisión humana.",
       options: ["draft", "ready", "skip"],
       createdAt: min(4),
       ...on(4),

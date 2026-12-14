@@ -17,7 +17,7 @@ import { useWideLayout } from "@/hooks/use-wide-layout"
 import { useAppActions } from "@/lib/app-context"
 import { copy } from "@/lib/clipboard"
 import { ACTIONABLE_KINDS, KIND_LABEL, optionLabel, optionsOf, parksRun, resolutionText, resolvedToday, takesText } from "@/lib/decisions"
-import { tone } from "@/lib/format"
+import { issueKey, tone } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { isTypingTarget, overlayOpen } from "@/lib/keys"
 
@@ -281,7 +281,7 @@ function Row({
                   estaciona
                 </Pill>
               ) : null}
-              <span className="min-w-0 truncate">{answer ?? scope.project?.name ?? "Sin proyecto"}</span>
+              <span className="min-w-0 truncate">{scope.issue ? `${issueKey(scope.issue)} · ` : ""}{answer ?? scope.project?.name ?? "Sin proyecto"}</span>
               <span>·</span>
               <Ago at={decision.resolvedAt ?? decision.createdAt} className="flex-none" />
             </span>
@@ -291,11 +291,10 @@ function Row({
         <ContextMenuContent className="w-60">
           {pending
             ? optionsOf(decision)
-                .slice(0, 9)
                 .map((option, i) => (
                   <ContextMenuItem key={option} onSelect={() => onResolve(option)}>
                     {optionLabel(decision, option)}
-                    <ContextMenuShortcut>{i + 1}</ContextMenuShortcut>
+                    {i < 9 ? <ContextMenuShortcut>{i + 1}</ContextMenuShortcut> : null}
                   </ContextMenuItem>
                 ))
             : null}
