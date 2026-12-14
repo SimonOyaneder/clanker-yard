@@ -245,7 +245,7 @@ function Shell() {
     },
     [setModule],
   )
-  const navigation = useNavHistory<Loc>({ module, projectList, slug, issueId, runId, decision: decisionId, tab, prId }, apply, sameLoc)
+  const navigation = useNavHistory<Loc>({ module, projectList, slug, issueId, runId, decision: decisionId, tab, prId }, apply, sameLoc, host.browserHistory)
   useEdgeSwipe(host.edgeSwipeNavigation === true, navigation)
   const { go, replace, goBack, goForward, canGoBack, canGoForward } = navigation
 

@@ -7,6 +7,7 @@ import { createMemoryAppData } from "@/demo/memory-app-data"
 
 afterEach(() => {
   cleanup()
+  window.history.replaceState(null, "")
   localStorage.clear()
   vi.unstubAllGlobals()
 })
@@ -72,7 +73,8 @@ test.each([true, false])("deslizar desde el borde usa el historial solo en la ap
     expect(main().getByRole("heading", { name: "SOPORTE" })).toBeTruthy()
     return
   }
-  await main().findByRole("heading", { name: "Proyectos" })
+  // popstate llega después del gesto y cambia el elemento main.
+  await screen.findByRole("heading", { name: "Proyectos" })
   swipe(window.innerWidth - 12, window.innerWidth - 145)
-  expect(await main().findByRole("heading", { name: "SOPORTE" })).toBeTruthy()
+  expect(await screen.findByRole("heading", { name: "SOPORTE" })).toBeTruthy()
 })

@@ -19,31 +19,57 @@ export interface NavHistory<L> {
  * pantalla y `same` dice si dos lugares son el mismo (no se apila uno repetido). Escucha también ⌘[ y ⌘], ⌘← y
  * ⌘→ (fuera de un campo de texto) y los botones de pulgar del mouse.
  */
-export function useNavHistory<L extends object>(here: L, apply: (to: L) => void, same: (a: L, b: L) => boolean): NavHistory<L> {
+export function useNavHistory<L extends object>(here: L, apply: (to: L) => void, same: (a: L, b: L) => boolean, browser = false): NavHistory<L> {
   const current = useRef(here)
   current.current = here
   const back = useRef<L[]>([])
   const forward = useRef<L[]>([])
+  // En web el navegador guarda las vistas. Los índices solo delimitan las flechas de Yard:
+  // history.length también cuenta las páginas anteriores a la app.
+  const index = useRef(0)
+  const last = useRef(0)
+
+  useEffect(() => {
+    if (!browser) return
+    const restore = (state: { yard?: { index: number; location: L } } | null) => {
+      if (!state?.yard) return
+      index.current = state.yard.index
+      last.current = Math.max(last.current, index.current)
+      current.current = state.yard.location
+      apply(current.current)
+    }
+    if (window.history.state?.yard) restore(window.history.state)
+    else window.history.replaceState({ yard: { index: 0, location: current.current } }, "")
+    const onPop = (event: PopStateEvent) => restore(event.state)
+    window.addEventListener("popstate", onPop)
+    return () => window.removeEventListener("popstate", onPop)
+  }, [browser, apply])
 
   const replace = useCallback(
     (to: Partial<L>) => {
       const next = { ...current.current, ...to }
+      if (browser) window.history.replaceState({ yard: { index: index.current, location: next } }, "")
       current.current = next
       apply(next)
     },
-    [apply],
+    [apply, browser],
   )
   const go = useCallback(
     (to: Partial<L>) => {
       const next = { ...current.current, ...to }
-      if (!same(current.current, next)) {
+      if (same(current.current, next)) return replace(to)
+      if (browser) {
+        window.history.pushState({ yard: { index: index.current + 1, location: next } }, "")
+        index.current++
+        last.current = index.current
+      } else {
         back.current = [...back.current, current.current].slice(-MAX_HISTORY)
         forward.current = []
       }
       current.current = next
       apply(next)
     },
-    [apply, same],
+    [apply, same, browser, replace],
   )
   const step = useCallback(
     (from: { current: L[] }, to: { current: L[] }) => {
@@ -55,10 +81,17 @@ export function useNavHistory<L extends object>(here: L, apply: (to: L) => void,
     },
     [apply],
   )
-  const goBack = useCallback(() => step(back, forward), [step])
-  const goForward = useCallback(() => step(forward, back), [step])
+  const goBack = useCallback(() => {
+    if (!browser) step(back, forward)
+    else if (index.current > 0) window.history.back()
+  }, [browser, step])
+  const goForward = useCallback(() => {
+    if (!browser) step(forward, back)
+    else if (index.current < last.current) window.history.forward()
+  }, [browser, step])
 
   useEffect(() => {
+    // En web los botones de pulgar ya navegan y disparan popstate, incluso sin eventos DOM.
     // Botones 4 y 5 del mouse (los de pulgar de un MX Master): en el DOM son button 3 y 4.
     const isNav = (e: MouseEvent) => e.button === 3 || e.button === 4
     const onDown = (e: MouseEvent) => {
@@ -88,15 +121,21 @@ export function useNavHistory<L extends object>(here: L, apply: (to: L) => void,
       if (e.key === "ArrowLeft") goBack()
       else goForward()
     }
-    window.addEventListener("mousedown", onDown)
-    window.addEventListener("mouseup", onUp)
+    if (!browser) {
+      window.addEventListener("mousedown", onDown)
+      window.addEventListener("mouseup", onUp)
+    }
     window.addEventListener("keydown", onKey)
     return () => {
       window.removeEventListener("mousedown", onDown)
       window.removeEventListener("mouseup", onUp)
       window.removeEventListener("keydown", onKey)
     }
-  }, [goBack, goForward])
+  }, [browser, goBack, goForward])
 
-  return { go, replace, goBack, goForward, canGoBack: back.current.length > 0, canGoForward: forward.current.length > 0 }
+  return {
+    go, replace, goBack, goForward,
+    canGoBack: browser ? index.current > 0 : back.current.length > 0,
+    canGoForward: browser ? index.current < last.current : forward.current.length > 0,
+  }
 }
