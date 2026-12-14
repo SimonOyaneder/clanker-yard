@@ -278,6 +278,9 @@ export function validateFlow(def: FlowDef, catalog: Catalog): Validation {
           fail([...path, "contextFrom"], `el nodo "${node.contextFrom}" no existe`);
         }
         outcomes = node.options.map((option) => option.id);
+        if (node.acceptFindings !== undefined && (!outcomes.includes(node.acceptFindings) || node.contextFrom !== undefined)) {
+          fail([...path, "acceptFindings"], "debe ser una opción del gate y usar el contexto del paso anterior");
+        }
         outcomes.forEach((option, i) => {
           if (outcomes?.indexOf(option) !== i) fail([...path, "options", i, "id"], `la opción "${option}" está repetida`);
         });
