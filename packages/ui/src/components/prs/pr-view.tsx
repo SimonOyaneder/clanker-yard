@@ -71,7 +71,8 @@ function usePrefSet(key: string) {
   return [set, toggle] as const
 }
 
-export function PrView({ pr, issue, onBack, onControls }: { pr: OpenPr; issue?: CachedIssue | undefined; onBack: () => void; onControls?: (controls: PrControls | null) => void }) {
+type PrRoute = { tab: PrTab; scope: string }
+export function PrView({ pr, issue, onBack, onControls, route, navigate }: { pr: OpenPr; issue?: CachedIssue | undefined; onBack: () => void; onControls?: (controls: PrControls | null) => void; route?: PrRoute; navigate?: (route: PrRoute) => void }) {
   const appData = useAppData()
   const chat = usePrChat(pr.id, appData)
   const commands = usePrCommands()
@@ -96,9 +97,11 @@ export function PrView({ pr, issue, onBack, onControls }: { pr: OpenPr; issue?: 
     if (event.type === "pr.changed" && event.subject?.type === "pr" && event.subject.id === pr.id) reload()
   }), [subscribe, pr.id, reload])
   const detail = query.data
-  const [tab, setTab] = useState<PrTab>("description")
+  const [local, setLocal] = useState<PrRoute>({ tab: "description", scope: "all" })
+  const { tab, scope } = route ?? local
+  const go = navigate ?? setLocal
+  const setTab = useCallback((tab: PrTab) => go({ tab, scope }), [go, scope])
   const tabStrip = useRef<HTMLDivElement>(null)
-  const [scope, setScope] = useState<string>("all")
   const [mode, setModeState] = useState<DiffMode>(() => (readPref<string>(MODE_PREF, "unified") === "split" ? "split" : "unified"))
   const setMode = useCallback((m: DiffMode) => {
     setModeState(m)
@@ -113,10 +116,9 @@ export function PrView({ pr, issue, onBack, onControls }: { pr: OpenPr; issue?: 
   const at = current ? commits.indexOf(current) : -1
   const showCommit = useCallback(
     (sha: string | "all") => {
-      setScope(sha)
-      setTab("files")
+      go({ scope: sha, tab: "files" })
     },
-    [],
+    [go],
   )
   // Desde "todos", [ va al último commit y ] al primero.
   const { prev, next, all } = useMemo(() => {
@@ -137,7 +139,7 @@ export function PrView({ pr, issue, onBack, onControls }: { pr: OpenPr; issue?: 
       toggleChat()
       requestAnimationFrame(() => tabStrip.current?.scrollIntoView({ block: "start" }))
     }
-  }, [diffOpen, setDiffOpen, wide, chatOpen, toggleChat])
+  }, [diffOpen, setDiffOpen, wide, chatOpen, toggleChat, setTab])
   const proposal = chat.snapshot?.proposal ?? null
   const chatId = chat.snapshot?.chat.id
   const cite = chat.cite

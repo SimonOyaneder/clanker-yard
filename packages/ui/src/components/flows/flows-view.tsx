@@ -2,6 +2,7 @@ import type { ClankerProject, DefRecord, DefWriteKind } from "@clanker/api"
 import { DEF_TRIGGERS } from "@/lib/live-triggers"
 import { ArrowLeft, ChevronRight, Plus } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
+import type { LibraryRoute } from "@/lib/route"
 import { useAppData } from "@/app-data"
 import { DefDetail } from "@/components/flows/def-detail"
 import { RowPills, UsedBy } from "@/components/flows/flow-parts"
@@ -33,12 +34,14 @@ const byName = (a: LibraryRow, b: LibraryRow) => nameOf(a.def).localeCompare(nam
 
 // La biblioteca (`docs/design.html#d-flows`): flujos, roles y perfiles con su origen, su versión vigente y en qué
 // proyectos se usan. Los flujos internos (los que lanza el sistema) van aparte y plegados: no se eligen.
-export function FlowsView({ projects }: { projects: ClankerProject[] }) {
+export function FlowsView({ projects, route, navigate }: { projects: ClankerProject[]; route?: LibraryRoute; navigate?: (route: LibraryRoute) => void }) {
   const appData = useAppData()
   const mobile = !useWideLayout()
-  const [tab, setTab] = useState<DefWriteKind>("flow")
-  const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [showArchived, setShowArchived] = useState(false)
+  const [local, setLocal] = useState<LibraryRoute>({ kind: "flow", id: null })
+  const location = route ?? local
+  const { kind: tab, id: selectedId, archived: showArchived = false } = location
+  const go = navigate ?? setLocal
+  const setSelectedId = (id: string | null) => go({ kind: tab, id, archived: showArchived })
   const [showInternal, setShowInternal] = useState(false)
   const [creatingProfile, setCreatingProfile] = useState(false)
   // Editando un flujo la vista es solo el editor: sin pestañas ni lista.
@@ -88,7 +91,7 @@ export function FlowsView({ projects }: { projects: ClankerProject[] }) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className={cn("flex flex-none flex-wrap items-center gap-2 border-b px-3 py-2 lg:gap-3 lg:px-4", (editingFlow || showMobileDetail) && "hidden")}>
-        <Tabs value={tab} onValueChange={(v) => (setTab(v as DefWriteKind), setSelectedId(null))} className="gap-0">
+        <Tabs value={tab} onValueChange={(v) => go({ kind: v as DefWriteKind, id: null, archived: showArchived })} className="gap-0">
           <TabsList className="max-lg:min-h-11">
             {KINDS.map((kind) => (
               <TabsTrigger key={kind} value={kind} className="max-lg:min-h-9">
@@ -107,7 +110,7 @@ export function FlowsView({ projects }: { projects: ClankerProject[] }) {
         ) : null}
         {archivedCount > 0 || showArchived ? (
           <div className="flex items-center gap-2">
-            <Checkbox id="show-archived" checked={showArchived} onCheckedChange={(v) => setShowArchived(v === true)} />
+            <Checkbox id="show-archived" checked={showArchived} onCheckedChange={(v) => go({ kind: tab, id: selectedId, archived: v === true })} />
             <Label htmlFor="show-archived" className="text-[13px] font-normal">
               Mostrar archivados ({archivedCount})
             </Label>
@@ -169,14 +172,16 @@ export function FlowsView({ projects }: { projects: ClankerProject[] }) {
               </div>
             ) : null}
             {current ? (
-              <DefDetail key={current.def.id} row={current} defs={defs} onChanged={open} onFocusChange={setEditingFlow} />
+              <DefDetail key={current.def.id} row={current} defs={defs} onChanged={open} onFocusChange={setEditingFlow}
+                route={current.def.id === selectedId ? location : { kind: tab, id: current.def.id }}
+                navigate={go} />
             ) : (
               <p className="px-6 py-6 text-[13px] text-muted-foreground">Elige un {KIND_LABEL[tab].singular} de la lista para ver su contenido y sus versiones.</p>
             )}
           </div>
         </div>
       )}
-      {creatingProfile ? <NewProfileDialog profiles={profiles.data ?? []} onCreated={(created) => (setTab("profile"), open(created))} onClose={() => setCreatingProfile(false)} /> : null}
+      {creatingProfile ? <NewProfileDialog profiles={profiles.data ?? []} onCreated={(created) => { reloadAll(); go({ kind: "profile", id: created.id }) }} onClose={() => setCreatingProfile(false)} /> : null}
     </div>
   )
 }

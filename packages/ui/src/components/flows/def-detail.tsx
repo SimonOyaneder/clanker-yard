@@ -16,10 +16,13 @@ import { Button } from "@/components/ui/button"
 import { useLiveQuery } from "@/hooks/use-live"
 import { profileSummary } from "@/lib/flows/def-form"
 import { duplicateOf, isReadOnly, KIND_LABEL, type LibraryRow, nameOf, repoOrigin, sourceLabel } from "@/lib/flows/defs-library"
+import type { LibraryRoute } from "@/lib/route"
 import { undoable } from "@/lib/undoable"
 import { cn, messageOf } from "@/lib/utils"
 
 interface Props {
+  route: LibraryRoute
+  navigate(route: LibraryRoute): void
   row: LibraryRow
   /** Todas las defs del kind (archivadas incluidas): de ahí sale un slug libre para la copia. */
   defs: DefRecord[]
@@ -31,13 +34,14 @@ interface Props {
 
 // Una def a la vista: de dónde viene, quién la usa, su contenido en la versión elegida y el historial de versiones.
 // Las acciones son las que el core acepta: duplicar cualquiera; archivar y restaurar solo lo tuyo.
-export function DefDetail({ row, defs, onChanged, onFocusChange }: Props) {
+export function DefDetail({ row, defs, onChanged, onFocusChange, route, navigate }: Props) {
   const appData = useAppData()
   const { def } = row
-  const [version, setVersion] = useState<number | null>(null)
+  const { version, editor, ...detail } = route
+  const setVersion = (version: number | null) => navigate(version ? { ...detail, version } : detail)
   const [confirmArchive, setConfirmArchive] = useState(false)
   // Roles y perfiles se editan con su formulario; el JSON es la salida avanzada y lo único que tienen los flujos.
-  const [editing, setEditing] = useState<"form" | "json" | null>(null)
+  const setEditing = (editor: "form" | "json" | null) => navigate(editor ? { ...detail, editor } : detail)
   const [exporting, setExporting] = useState(false)
   const [revert, setRevert] = useState<{ to: DefRecord; write: DefWrite } | null>(null)
   const kind = def.kind as DefWriteKind
@@ -47,6 +51,7 @@ export function DefDetail({ row, defs, onChanged, onFocusChange }: Props) {
   const readOnly = isReadOnly(def)
   const archived = def.archivedAt !== null
   const editable = !readOnly && !archived
+  const editing = editable && !(kind === "flow" && editor === "form") ? editor : null
 
   const focused = editing === "json" && kind === "flow"
   useEffect(() => {
@@ -94,7 +99,6 @@ export function DefDetail({ row, defs, onChanged, onFocusChange }: Props) {
   }
   const saved = () => {
     setEditing(null)
-    setVersion(null)
     onChanged()
   }
   const archive = () =>

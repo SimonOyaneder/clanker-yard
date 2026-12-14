@@ -25,7 +25,10 @@ beforeAll(() => {
   Element.prototype.scrollIntoView = () => {}
   Element.prototype.hasPointerCapture = () => false
 })
-beforeEach(() => localStorage.clear())
+beforeEach(() => {
+  localStorage.clear()
+  window.history.replaceState(null, "", "/")
+})
 afterEach(() => {
   cleanup()
   vi.useRealTimers()

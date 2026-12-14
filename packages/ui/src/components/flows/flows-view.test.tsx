@@ -29,6 +29,7 @@ beforeAll(() => {
 beforeEach(() => {
   narrow = false
   localStorage.clear()
+  window.history.replaceState(null, "", "/")
 })
 afterEach(cleanup)
 

@@ -4,8 +4,8 @@ import { toast } from "sonner"
 import { messageOf } from "@/lib/utils"
 import { useState } from "react"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
-import { RunView, type RunTab } from "@/components/run/run-view"
-import type { StepTab } from "@/components/run/step-panel"
+import { RunView } from "@/components/run/run-view"
+import { latestAttempt, type RunRoute } from "@/lib/route"
 import { useAppData } from "@/app-data"
 import { useLiveQuery } from "@/hooks/use-live"
 import { RUN_TRIGGERS } from "@/lib/live-triggers"
@@ -25,8 +25,24 @@ const reviewLook = {
 }
 const columns = "md:grid-cols-[minmax(0,1fr)_6rem_7.5rem_7rem]"
 
-export function ReviewInbox({ inbox, error, reload }: { inbox?: Awaited<ReturnType<AppData["reviewInbox"]>>; error: string | null; reload(): void }) {
-  const [selected, select] = useState<ReviewInboxRow | null>(null)
+interface ReviewNavigation {
+  route: RunRoute
+  navigate(route: RunRoute): void
+}
+
+interface ReviewInboxProps extends ReviewNavigation {
+  inbox?: Awaited<ReturnType<AppData["reviewInbox"]>>
+  error: string | null
+  reload(): void
+  review: RunId | null
+  onReview(id: RunId | null): void
+}
+
+export function ReviewInbox({ inbox, error, reload, review, onReview, route, navigate }: ReviewInboxProps) {
+  // Una corrida recién lanzada puede no haber llegado aún a la bandeja.
+  const [started, setStarted] = useState<ReviewInboxRow | null>(null)
+  const selected = review && (inbox?.rows.find(row => row.runId === review) ?? (started?.runId === review ? started : null))
+  const select = (row: ReviewInboxRow | null) => onReview(row?.runId ?? null)
   const data = useAppData()
   const actions = useAppActions()
   const open = (row: ReviewInboxRow) => actions.openExternal(row.review === "draft" ? `${row.url}/files` : row.url)
@@ -71,7 +87,7 @@ export function ReviewInbox({ inbox, error, reload }: { inbox?: Awaited<ReturnTy
                       {row.dueAt && <span className="mt-1 block">Desde {new Date(row.dueAt).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit" })}</span>}
                     </> : "Sin corrida"}
                     {!row.runId && (row.requested ?? row.review === "requested") && <Button variant="outline" size="sm" onClick={async () => {
-                      try { const runId = await data.startReview({ account: row.account, repo: row.repo, number: row.number }); select({ ...row, runId }) }
+                      try { const runId = await data.startReview({ account: row.account, repo: row.repo, number: row.number }); setStarted({ ...row, runId }); onReview(runId) }
                       catch (error) { toast.error(messageOf(error)) }
                     }}>Revisar ahora</Button>}
                     {row.runId && <button onClick={() => select(row)} aria-label={`Ver corrida de ${row.repo}#${row.number}`} className="mt-1 block font-medium text-foreground underline underline-offset-2">Ver corrida</button>}</span>
@@ -85,23 +101,24 @@ export function ReviewInbox({ inbox, error, reload }: { inbox?: Awaited<ReturnTy
       {selected?.runId && <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[min(95vw,1200px)]">
         <DialogTitle>{selected.title}</DialogTitle>
         <DialogDescription>{selected.repo}#{selected.number} · Avance de la revisión</DialogDescription>
-        <ReviewRun key={selected.runId} id={selected.runId} />
+        <ReviewRun key={selected.runId} id={selected.runId} route={route} navigate={navigate} />
       </DialogContent>}
     </Dialog>
   </div>
 }
 
-function ReviewRun({ id }: { id: RunId }) {
+function ReviewRun({ id, route, navigate }: { id: RunId } & ReviewNavigation) {
   const data = useAppData()
   const query = useLiveQuery(`review-run:${id}`, () => data.run(id), { on: RUN_TRIGGERS })
-  const [tab, setTab] = useState<RunTab>("timeline")
-  const [node, setNode] = useState<string | null>(null)
-  const [stepTab, setStepTab] = useState<StepTab>("transcript")
+  const { runTab: tab, stepNode: node, stepTab } = route
   if (query.error) return <div role="alert">{query.error} <Button onClick={query.reload}>Reintentar</Button></div>
   if (!query.data) return <p role="status">Cargando corrida…</p>
   return (
     <div className={node ? "max-lg:h-[60dvh]" : undefined}>
-      <RunView run={query.data} issue={undefined} tab={tab} onTabChange={setTab} node={node} onNodeChange={setNode} stepTab={stepTab} onStepTab={setStepTab} />
+      <RunView run={query.data} issue={undefined} tab={tab} onTabChange={runTab => navigate({ ...route, runTab })}
+        node={node} onNodeChange={stepNode => navigate({ ...route, stepNode, attempt: latestAttempt })}
+        stepTab={stepTab} onStepTab={stepTab => navigate({ ...route, stepTab })}
+        attempt={route.attempt} onAttempt={(attempt, stepTab) => navigate({ ...route, attempt, stepTab })} />
     </div>
   )
 }

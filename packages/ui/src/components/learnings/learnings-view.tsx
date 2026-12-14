@@ -48,12 +48,11 @@ export function LearningsView({ learnings, projects, view, onEdited }: Props) {
   const { items, current, selected, counts, tab } = view
   const [screening, setScreening] = useState(false)
   const [creating, setCreating] = useState(false)
-  const [opened, setOpened] = useState(false)
   const [filtersOpen, setFiltersOpen] = useState(false)
-  const showDetail = opened && current !== null
+  const showDetail = view.opened && current !== null
 
   const returnToList = () => {
-    setOpened(false)
+    view.select(null)
     requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`[data-learning="${current?.id}"] > button[data-learning-open]`)?.focus({ preventScroll: true }))
   }
 
@@ -88,12 +87,12 @@ export function LearningsView({ learnings, projects, view, onEdited }: Props) {
     else if (key === "r" && canTriage && view.targets.some((l) => capsOf(l).reject)) view.act("reject")
     else if (key === "e" && current) {
       e.preventDefault()
-      setOpened(true)
+      view.select(current.id)
       view.setEditing(true)
     } else if (key === "/") {
       e.preventDefault()
       if (showDetail && !wide) {
-        setOpened(false)
+        view.select(null)
         requestAnimationFrame(() => search.current?.focus())
       } else search.current?.focus()
     } else if (key === "escape" && showDetail && !wide) returnToList()
@@ -141,7 +140,6 @@ export function LearningsView({ learnings, projects, view, onEdited }: Props) {
         <Tabs
           value={tab}
           onValueChange={(v) => {
-            setOpened(false)
             view.setTab(v as LearningStatus)
           }}
           className="w-full gap-0 sm:w-auto"
@@ -320,7 +318,6 @@ export function LearningsView({ learnings, projects, view, onEdited }: Props) {
                   groupSize={selected.length}
                   onSelect={() => {
                     if (wide || current?.id !== l.id || !view.editing) view.select(l.id)
-                    setOpened(true)
                   }}
                   onToggle={(range) => view.toggle(l.id, range)}
                   onAct={(action) => {
@@ -330,7 +327,6 @@ export function LearningsView({ learnings, projects, view, onEdited }: Props) {
                   onEdit={() => {
                     view.select(l.id)
                     view.setEditing(true, l.id)
-                    setOpened(true)
                   }}
                   onOpenRun={openRunOf(l)}
                 />
