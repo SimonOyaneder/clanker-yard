@@ -1,7 +1,9 @@
 import type { Learning, LearningId, LearningStatus } from "@clanker/api"
 import { useCallback, useMemo, useRef, useState } from "react"
 import { countByStatus, isFiltered, type LearningFilters, NO_FILTERS, targetsOf, type TriageAction, visibleLearnings } from "@/lib/learnings"
-import { readPref, writePref } from "@/lib/prefs"
+import { writePref } from "@/lib/prefs"
+import type { Loc } from "@/lib/route"
+import type { NavHistory } from "./use-nav-history"
 
 type Triage = (action: TriageAction, targets: Learning[]) => number
 
@@ -11,13 +13,8 @@ type Triage = (action: TriageAction, targets: Learning[]) => number
  * `learnings` ya trae lo que espera su plazo de deshacer aplicado: al aprobar uno sale solo de "Por revisar" y
  * lo que sigue pasa a ser el `current`.
  */
-export function useLearningsView(learnings: Learning[], decide: Triage) {
-  const [tab, setTabState] = useState<LearningStatus>(() => {
-    const saved = readPref<string>("learningsTab", "proposed")
-    return saved === "approved" || saved === "rejected" || saved === "archived" ? saved : "proposed"
-  })
+export function useLearningsView(learnings: Learning[], decide: Triage, tab: LearningStatus, cursorId: LearningId | null, go: NavHistory<Loc>["go"], replace: NavHistory<Loc>["replace"]) {
   const [filters, setFilters] = useState<LearningFilters>(NO_FILTERS)
-  const [cursorId, setCursorId] = useState<LearningId | null>(null)
   const [selection, setSelection] = useState<ReadonlySet<LearningId>>(new Set())
   const [editingId, setEditingId] = useState<LearningId | null>(null)
   const anchor = useRef<LearningId | null>(null)
@@ -33,13 +30,12 @@ export function useLearningsView(learnings: Learning[], decide: Triage) {
   const editing = current !== null && editingId === current.id
 
   const setTab = useCallback((next: LearningStatus) => {
-    setTabState(next)
+    go({ learningTab: next, learning: null })
     writePref("learningsTab", next)
     setSelection(new Set())
     setEditingId(null)
-    setCursorId(null)
     lastIndex.current = 0
-  }, [])
+  }, [go])
 
   const toggle = useCallback(
     (id: LearningId, range = false) => {
@@ -64,11 +60,11 @@ export function useLearningsView(learnings: Learning[], decide: Triage) {
       const at = current ? items.findIndex((l) => l.id === current.id) : -1
       const next = items[Math.min(Math.max(at + delta, 0), items.length - 1)]
       if (next) {
-        setCursorId(next.id)
+        replace({ learning: next.id })
         setEditingId(null)
       }
     },
-    [items, current],
+    [items, current, replace],
   )
 
   const act = useCallback(
@@ -88,10 +84,11 @@ export function useLearningsView(learnings: Learning[], decide: Triage) {
     items,
     counts,
     current,
-    select: useCallback((id: LearningId) => {
-      setCursorId(id)
+    opened: cursorId !== null,
+    select: useCallback((id: LearningId | null) => {
+      go({ learning: id })
       setEditingId(null)
-    }, []),
+    }, [go]),
     move,
     selected,
     toggle,

@@ -17,6 +17,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useLiveQuery } from "@/hooks/use-live"
 import { copy } from "@/lib/clipboard"
 import { tone } from "@/lib/format"
+import { latestAttempt, type Attempt } from "@/lib/route"
 import { RUN_KEYS, stepCaps, type StepCaps } from "@/lib/project/run-commands"
 import type { GraphNode, GraphNodeKind, GraphShape } from "@/lib/run-graph"
 import { messageOf } from "@/lib/utils"
@@ -65,7 +66,12 @@ export function useCopySessionId(): (stepId: StepRunId) => void {
 
 const stepLabel = (s: Step) => `visita ${s.visit}${s.round > 0 ? ` · ronda ${s.round}` : ""}${s.outcome ? ` · ${s.outcome}` : ""}`
 
-interface Props {
+export interface AttemptProps {
+  attempt?: Attempt
+  onAttempt?: (attempt: Attempt, tab: StepTab) => void
+}
+
+interface Props extends AttemptProps {
   run: RunDetail
   shape: GraphShape
   node: GraphNode
@@ -77,10 +83,15 @@ interface Props {
 // El panel de un nodo del grafo: qué recibió, qué dijo y qué entregó. El selector de visita elige entre las
 // veces que el flujo pasó por el nodo (rondas) y el de intento entre las sesiones de esa visita. Sin elegir,
 // sigue a la última, así una corrida en vivo se ve avanzar.
-export function StepPanel({ run, shape, node, tab, onTab, onClose }: Props) {
+export function StepPanel({ run, shape, node, tab, onTab, onClose, attempt, onAttempt }: Props) {
   const steps = run.steps.filter((s) => s.nodeId === node.id)
-  const [pickedStep, setPickedStep] = useState<StepRunId | null>(null)
-  const [pickedSession, setPickedSession] = useState<string | null>(null)
+  const [local, setLocal] = useState(latestAttempt)
+  const { visit: pickedStep, session: pickedSession } = attempt ?? local
+  const pick = (next: Attempt, nextTab: StepTab) => {
+    if (onAttempt) return onAttempt(next, nextTab)
+    setLocal(next)
+    if (nextTab !== tab) onTab(nextTab)
+  }
   const step = steps.find((s) => s.id === pickedStep) ?? steps.at(-1)
   const current = effectiveTab(tab, node.kind)
   const caps = stepCaps(run, shape, node.id, steps.at(-1))
@@ -110,7 +121,9 @@ export function StepPanel({ run, shape, node, tab, onTab, onClose }: Props) {
           <EmptyNote title="El flujo todavía no llega a este nodo">Cuando el paso parta aparecen aquí su transcript, su brief y su reporte.</EmptyNote>
         )
       ) : (
-        <StepBody key={step.id} step={step} node={node} steps={steps} tab={current} onTab={onTab} pickedStep={pickedStep} onPickStep={setPickedStep} pickedSession={pickedSession} onPickSession={setPickedSession} />
+        <StepBody key={step.id} step={step} node={node} steps={steps} tab={current} onTab={onTab} pickedStep={pickedStep}
+          onPickStep={visit => pick({ visit, session: null }, tab)} pickedSession={pickedSession}
+          onPickSession={(session, target = tab) => pick({ visit: step.id, session }, target)} />
       )}
     </section>
   )
@@ -194,7 +207,7 @@ interface BodyProps extends Pick<Props, "node" | "tab" | "onTab"> {
   pickedStep: StepRunId | null
   onPickStep: (id: StepRunId) => void
   pickedSession: string | null
-  onPickSession: (id: string) => void
+  onPickSession: (id: string, tab?: StepTab) => void
 }
 
 function StepBody({ step, node, steps, tab, onTab, onPickStep, pickedSession, onPickSession }: BodyProps) {
@@ -261,10 +274,7 @@ function StepBody({ step, node, steps, tab, onTab, onPickStep, pickedSession, on
                 step={step}
                 sessions={sessions}
                 picked={session?.id}
-                onPick={(id) => {
-                  onPickSession(id)
-                  onTab("transcript")
-                }}
+                onPick={(id) => onPickSession(id, "transcript")}
               />
             </TabsContent>
           </>

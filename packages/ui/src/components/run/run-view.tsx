@@ -11,7 +11,7 @@ import { RunGraph } from "@/components/run/run-graph"
 import { ParkedCallout } from "@/components/run/run-decisions"
 import { RunNotes } from "@/components/run/run-notes"
 import { RunStatusPill, isLive, stepLook } from "@/components/project/status"
-import { StepPanel, type StepTab, useCopySessionId } from "@/components/run/step-panel"
+import { type AttemptProps, StepPanel, type StepTab, useCopySessionId } from "@/components/run/step-panel"
 import { Button } from "@/components/ui/button"
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuShortcut, ContextMenuTrigger } from "@/components/ui/context-menu"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuShortcut, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -29,7 +29,7 @@ const OUTCOME = { done: "terminó el flujo", blocked: "terminó sin completar la
 
 export type RunTab = "graph" | "timeline"
 
-interface RunViewProps {
+interface RunViewProps extends AttemptProps {
   run: RunDetail
   pr?: OpenPr | undefined
   issue: CachedIssue | undefined
@@ -48,7 +48,7 @@ const PANEL_SIZE_PREF = "stepPanelSize"
 // Una corrida de una issue: el grafo del flujo que corre, con dónde va y cuánto costó cada paso, y la
 // línea de tiempo de sus pasos en el orden en que se crearon. A la derecha, redimensionable, el panel del
 // paso elegido: qué recibió y qué dijo el agente, o qué comando corrió la acción.
-export function RunView({ run, issue, pr, tab, onTabChange, node, onNodeChange, stepTab, onStepTab }: RunViewProps) {
+export function RunView({ run, issue, pr, tab, onTabChange, node, onNodeChange, stepTab, onStepTab, ...attemptProps }: RunViewProps) {
   const failure = run.status === "failed" ? run.steps.findLast((s) => s.status === "failed" && s.error) : undefined
   const shape = useMemo(() => shapeOf(run.flowDef, run.steps), [run.flowDef, run.steps])
   const copySessionId = useCopySessionId()
@@ -74,7 +74,7 @@ export function RunView({ run, issue, pr, tab, onTabChange, node, onNodeChange, 
   const inputTokens = run.usage.input + run.usage.cacheRead + run.usage.cacheWrite
   const cacheHit = inputTokens > 0 ? Math.round((run.usage.cacheRead / inputTokens) * 100) : null
 
-  const stepPanel = open ? <StepPanel key={open.id} run={run} shape={shape} node={open} tab={stepTab} onTab={onStepTab} onClose={() => onNodeChange(null)} /> : null
+  const stepPanel = open ? <StepPanel key={open.id} run={run} shape={shape} node={open} tab={stepTab} onTab={onStepTab} onClose={() => onNodeChange(null)} {...attemptProps} /> : null
   const mainPanel = (
     <Tabs value={tab} onValueChange={(value) => onTabChange(value as RunTab)} className="h-full min-h-0 min-w-0 gap-3">
       <TabsList>

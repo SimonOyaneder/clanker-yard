@@ -1,15 +1,15 @@
 import type { Decision, DecisionId, DecisionKind, ProjectId } from "@clanker/api"
 import { useMemo, useState } from "react"
 import { type InboxTab, visibleDecisions } from "@/lib/decisions"
-import { readPref, writePref } from "@/lib/prefs"
+import { writePref } from "@/lib/prefs"
+import type { Loc } from "@/lib/route"
 
 /**
  * El estado de la bandeja: pestaña y filtros (la pestaña se recuerda) y qué decisión está a la vista.
  * `selectedId` viene de la ruta (`/inbox/:decision?`); sin ella, o si ya no está en la lista, es la primera.
  * `resolving` son las que se respondieron y esperan el plazo de deshacer: no cuentan como pendientes.
  */
-export function useInbox(decisions: Decision[], resolving: ReadonlyMap<DecisionId, unknown>, selectedId: DecisionId | null) {
-  const [tab, setTabState] = useState<InboxTab>(() => (readPref<string>("inboxTab", "pending") === "resolved" ? "resolved" : "pending"))
+export function useInbox(decisions: Decision[], resolving: ReadonlyMap<DecisionId, unknown>, selectedId: DecisionId | null, tab: InboxTab, go: (to: Partial<Loc>) => void) {
   const [projectId, setProjectId] = useState<ProjectId | null>(null)
   const [kind, setKind] = useState<DecisionKind | null>(null)
   // Responder con texto libre: de la decisión que está a la vista.
@@ -24,7 +24,7 @@ export function useInbox(decisions: Decision[], resolving: ReadonlyMap<DecisionI
   return {
     tab,
     setTab: (next: InboxTab) => {
-      setTabState(next)
+      go({ inboxTab: next, decision: null })
       writePref("inboxTab", next)
     },
     projectId,

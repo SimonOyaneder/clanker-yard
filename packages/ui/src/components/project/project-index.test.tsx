@@ -7,9 +7,28 @@ import { createMemoryAppData } from "@/demo/memory-app-data"
 
 afterEach(() => {
   cleanup()
-  window.history.replaceState(null, "")
+  window.history.replaceState(null, "", "/")
   localStorage.clear()
   vi.unstubAllGlobals()
+})
+
+test("un enlace abre el proyecto incluso en móvil y Atrás y Adelante restauran la pestaña y su URL", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  const url = "/?view=projects&project=soporte&tab=settings"
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} })
+  window.history.replaceState(null, "", url)
+  render(<App appData={createMemoryAppData()} host={browserHost} />)
+  await screen.findByRole("heading", { name: "SOPORTE" })
+  await screen.findByRole("tab", { name: "Ajustes", selected: true })
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Operación" }), { button: 0 })
+  const operation = "?view=projects&project=soporte"
+  expect(window.location.search).toBe(operation)
+  window.history.back()
+  await screen.findByRole("tab", { name: "Ajustes", selected: true })
+  expect(window.location.search).toBe(url.slice(1))
+  window.history.forward()
+  await screen.findByRole("tab", { name: "Operación", selected: true })
+  expect(window.location.search).toBe(operation)
 })
 
 test("Proyectos en la barra móvil siempre vuelve a la lista, aunque haya un proyecto guardado", async () => {

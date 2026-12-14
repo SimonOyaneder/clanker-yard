@@ -1,4 +1,4 @@
-import { LIVE_RUN_STATUSES, type CachedIssue, type Decision, type DecisionId, type IssueId, type RunDetail, type RunId, type Repo } from "@clanker/api"
+import { LIVE_RUN_STATUSES, type CachedIssue, type Decision, type DecisionId, type RunDetail, type RunId, type Repo } from "@clanker/api"
 import { ChevronLeft, ChevronRight, Search } from "lucide-react"
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { toast, Toaster } from "sonner"
@@ -20,7 +20,7 @@ import { IssueView } from "@/components/project/issue-view"
 import { ProjectSettingsTab, type SettingsControls } from "@/components/project-settings/settings-view"
 import { ProjectSummaryTab } from "@/components/summary/summary-view"
 import { RunCommandsProvider, useRunCommands } from "@/components/run/run-commands"
-import type { StepTab } from "@/components/run/step-panel"
+import type { AttemptProps, StepTab } from "@/components/run/step-panel"
 import { RunView, type RunTab } from "@/components/run/run-view"
 import { PrCommandsProvider } from "@/components/prs/pr-commands"
 import { type PrControls, PrView } from "@/components/prs/pr-view"
@@ -50,7 +50,8 @@ import { LiveProvider, useLive, useLiveQuery } from "@/hooks/use-live"
 import { useProjectActions } from "@/hooks/use-project-actions"
 import { useProjectData } from "@/hooks/use-project-data"
 import { type Host, HostProvider, useHost } from "@/host"
-import { type AppActions, AppActionsContext, MODULES, type Module } from "@/lib/app-context"
+import { type AppActions, AppActionsContext } from "@/lib/app-context"
+import { initialLocation, initialPr, initialReview, latestAttempt, routeUrl, sameLoc, type Loc } from "@/lib/route"
 import { needsAttention } from "@/lib/connections"
 import { useCoreState } from "@/lib/core-status"
 import { ACTIONABLE_KINDS, NOTE_KINDS, parksRun } from "@/lib/decisions"
@@ -68,19 +69,6 @@ import { cn, messageOf } from "@/lib/utils"
 import { Hint } from "./components/common"
 import { PageLoadError } from "@/components/page-load-error"
 import { followSystemTheme } from "@/lib/system-theme"
-
-// Dónde está el usuario: lo que guarda el historial de atrás/adelante. `decision` es el `:decision?` de `/inbox/:decision?`,
-// `tab` el `:tab` de `/p/:proyecto/:tab` y `prId` el PR abierto en Stacks de PR.
-type Loc = { module: Module; projectList: boolean; slug: string | null; issueId: IssueId | null; runId: RunId | null; decision: DecisionId | null; tab: ProjectTab; prId: string | null }
-
-const sameLoc = (a: Loc, b: Loc) =>
-  a.module === b.module &&
-  (a.module === "inbox"
-    ? a.decision === b.decision
-    : a.module === "prs"
-      ? a.prId === b.prId
-      : a.module !== "projects" || (a.projectList === b.projectList && (a.projectList || (a.slug === b.slug && a.issueId === b.issueId && a.runId === b.runId && a.tab === b.tab))))
-
 
 const NO_REPOS: readonly Repo[] = []
 
@@ -126,14 +114,23 @@ function Shell() {
   const commands = useRunCommands()
   const connectionsQuery = useLiveQuery("connections", () => appData.connections(), { on: ["connection.*", "breaker.*"] })
   const connections = useMemo(() => connectionsQuery.data ?? [], [connectionsQuery.data])
-  const [decisionId, setDecisionId] = useState<DecisionId | null>(null)
-  const [prId, setPrId] = useState<string | null>(null)
+  const [loc, setLoc] = useState(() => initialLocation(isMobile, host.browserHistory ? window.location.search : ""))
+  const { module, slug, projectList, issueId, runId, tab, decision: decisionId, prId, runTab, stepTab } = loc
+  const stepNode = module === "projects" && runId ? loc.stepNode : null
+  const apply = useCallback((next: Loc) => {
+    setLoc(next)
+    writePref("module", next.module)
+    if (next.slug) writePref("slug", next.slug)
+  }, [])
+  const navigation = useNavHistory(loc, apply, sameLoc, host.browserHistory, routeUrl)
+  useEdgeSwipe(host.edgeSwipeNavigation === true, navigation)
+  const { go, replace, goBack, goForward, canGoBack, canGoForward } = navigation
   const [prControls, setPrControls] = useState<PrControls | null>(null)
   const decisionsQuery = useLiveQuery("decisions", () => appData.decisions({ kind: ACTIONABLE_KINDS }), { on: ["decision.*"] })
   const decisions = useMemo(() => decisionsQuery.data ?? [], [decisionsQuery.data])
   const resolver = useDecisionResolver(decisions, decisionsQuery.reload)
   const { undo, resolve: resolveNow } = resolver
-  const inbox = useInbox(decisions, resolver.resolving, decisionId)
+  const inbox = useInbox(decisions, resolver.resolving, decisionId, loc.inboxTab, go)
   const inboxBadge = inbox.pending.length ? { count: inbox.pending.length, parks: inbox.pending.some(parksRun) } : null
   const reviews = useLiveQuery("review-inbox", () => appData.reviewInbox(), { on: ["connection.changed", "reviewInbox.refresh", "run.*"] })
   const pendingReviews = reviews.data?.rows.filter(row => row.review === "requested" || row.review === "draft").length ?? 0
@@ -142,7 +139,7 @@ function Shell() {
   const triage = useLearningTriage(learningsQuery.data, learningsQuery.reload)
   const learnings = useMemo(() => withPending(learningsQuery.data ?? [], triage.pending), [learningsQuery.data, triage.pending])
   const undoLearnings = triage.undo
-  const learningsView = useLearningsView(learnings, triage.apply)
+  const learningsView = useLearningsView(learnings, triage.apply, loc.learningTab, loc.learning, go, replace)
   const toReview = learnings.filter((l) => l.status === "proposed").length
   const claudePlan = useClaudePlan(connectionsQuery.data, connectionsQuery.reload)
   const linearConnections = useMemo(() => connections.filter((c) => c.provider === "linear"), [connections])
@@ -155,18 +152,8 @@ function Shell() {
   // El punto rojo de Conexiones: algo vencido, revocado o caído.
   const connectionsAlert = needsAttention(connections, claudePlan.status, codexPlan.status)
 
-  const [slug, setSlug] = useState<string | null>(() => readPref<string | null>("slug", null))
-  const [projectList, setProjectList] = useState(isMobile)
-  const [issueId, setIssueId] = useState<IssueId | null>(null)
-  const [runId, setRunId] = useState<RunId | null>(null)
-  const [tab, setTab] = useState<ProjectTab>("operation")
-  const [module, setModuleState] = useState<Module>(() => MODULES.find((m) => m === readPref<string>("module", "projects")) ?? "projects")
-  const [runTab, setRunTabState] = useState<RunTab>(() => (readPref<string>("runTab", "graph") === "timeline" ? "timeline" : "graph"))
-  // El panel del paso: qué nodo y qué pestaña. El nodo es de una corrida, así que al abrir otra se cierra.
-  const [stepSel, setStepSel] = useState<{ runId: RunId; node: string } | null>(null)
-  const [stepTab, setStepTab] = useState<StepTab>("transcript")
-  const stepNode = runId && stepSel?.runId === runId ? stepSel.node : null
-  const setStepNode = useCallback((node: string | null) => setStepSel(node && runId ? { runId, node } : null), [runId])
+  const setStepNode = useCallback((node: string | null) => go({ stepNode: node, attempt: latestAttempt }), [go])
+  const setStepTab = useCallback((stepTab: StepTab) => go({ stepTab }), [go])
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [newProjectOpen, setNewProjectOpen] = useState(false)
   const [sendToInboxOpen, setSendToInboxOpen] = useState(false)
@@ -221,33 +208,13 @@ function Shell() {
   }, [projects, allIssues.data])
   const prIssue = viewedPr?.issueId ? allIssues.data?.find((i) => i.id === viewedPr.issueId) : undefined
 
-  const setModule = useCallback((m: Module) => {
-    setModuleState(m)
-    writePref("module", m)
-  }, [])
+  useEffect(() => {
+    if (module === "projects" && project && !slug) replace({ slug: project.slug })
+  }, [module, project, slug, replace])
   const setRunTab = useCallback((tab: RunTab) => {
-    setRunTabState(tab)
+    go({ runTab: tab })
     writePref("runTab", tab)
-  }, [])
-
-  // Historial como el de un navegador: ⌘[ / ⌘], ⌘← / ⌘→ y los botones de pulgar del mouse.
-  const apply = useCallback(
-    (l: Loc) => {
-      setModule(l.module)
-      setProjectList(l.projectList)
-      setSlug(l.slug)
-      if (l.slug) writePref("slug", l.slug)
-      setIssueId(l.issueId)
-      setRunId(l.runId)
-      setDecisionId(l.decision)
-      setTab(l.tab)
-      setPrId(l.prId)
-    },
-    [setModule],
-  )
-  const navigation = useNavHistory<Loc>({ module, projectList, slug, issueId, runId, decision: decisionId, tab, prId }, apply, sameLoc, host.browserHistory)
-  useEdgeSwipe(host.edgeSwipeNavigation === true, navigation)
-  const { go, replace, goBack, goForward, canGoBack, canGoForward } = navigation
+  }, [go])
 
   const goProject = useCallback((to: Partial<Loc>) => go({ module: "projects", projectList: false, ...to }), [go])
   const goProjects = useCallback(() => goProject({ projectList: true, issueId: null, runId: null, tab: "operation" }), [goProject])
@@ -257,9 +224,13 @@ function Shell() {
   const goConnections = useCallback(() => go({ module: "connections" }), [go])
   const goInbox = useCallback(() => go({ module: "inbox", decision: null }), [go])
   const goLearnings = useCallback(() => go({ module: "learnings" }), [go])
-  const openPr = useCallback((id: string) => go({ module: "prs", prId: id }), [go])
+  const openPr = useCallback((id: string) => go({ module: "prs", prId: id, pr: initialPr }), [go])
+  const navigatePr = useCallback((pr: Loc["pr"]) => go({ pr }), [go])
   const closePr = useCallback(() => go({ module: "prs", prId: null }), [go])
-  const openDecision = useCallback((id: DecisionId) => go({ module: "inbox", decision: id }), [go])
+  const openDecision = useCallback((id: DecisionId) => {
+    const decision = decisions.find(d => d.id === id)
+    go({ module: "inbox", decision: id, inboxTab: decision && decision.status !== "pending" ? "resolved" : "pending" })
+  }, [decisions, go])
   // J y K recorren la lista sin llenar el historial de atrás/adelante: reemplazan el lugar en vez de sumar uno.
   const selectDecision = useCallback((id: DecisionId) => replace({ module: "inbox", decision: id }), [replace])
   const { items: inboxItems, current: inboxCurrent } = inbox
@@ -318,7 +289,7 @@ function Shell() {
     }
   }, [module, reloadPrs, live, appData, openPrs, viewedPr, prControls])
 
-  const openRun = useCallback((s: string, id: RunId) => goProject({ slug: s, issueId: null, runId: id }), [goProject])
+  const openRun = useCallback((s: string, id: RunId) => goProject({ slug: s, issueId: null, runId: id, stepNode: null, stepTab: "transcript", attempt: latestAttempt }), [goProject])
   const projectActions = useProjectActions(openRun)
   const actions = useMemo<AppActions>(
     () => ({
@@ -547,13 +518,13 @@ function Shell() {
             </main>
           ) : module === "prs" ? (
             <main className={cn("min-h-0 flex-1 overflow-hidden transition-opacity", stale && "pointer-events-none opacity-50")}>
-              {viewedPr ? <PrView key={viewedPr.id} pr={viewedPr} issue={prIssue} onBack={closePr} onControls={setPrControls} /> : <PrsView prs={openPrs} unread={unreadPrs} issueKeys={issueKeys} issueProjects={issueProjects} loaded={prsQuery.data !== undefined && reposQuery.data !== undefined} error={prsQuery.error} registered={reposQuery.data?.map((r) => r.repo) ?? NO_REPOS} notes={notesQuery.data} onOpenConnections={goConnections} onRefresh={refresh} />}
+              {viewedPr ? <PrView key={viewedPr.id} pr={viewedPr} route={loc.pr} navigate={navigatePr} issue={prIssue} onBack={closePr} onControls={setPrControls} /> : <PrsView prs={openPrs} unread={unreadPrs} issueKeys={issueKeys} issueProjects={issueProjects} loaded={prsQuery.data !== undefined && reposQuery.data !== undefined} error={prsQuery.error} registered={reposQuery.data?.map((r) => r.repo) ?? NO_REPOS} notes={notesQuery.data} onOpenConnections={goConnections} onRefresh={refresh} />}
             </main>
           ) : module === "reviews" ? (
-            <main className="min-h-0 flex-1 overflow-y-auto"><ReviewInbox inbox={reviews.data} error={reviews.error} reload={refresh} /></main>
+            <main className="min-h-0 flex-1 overflow-y-auto"><ReviewInbox inbox={reviews.data} error={reviews.error} reload={refresh} review={loc.review} onReview={review => go({ review, reviewRun: initialReview })} route={loc.reviewRun} navigate={reviewRun => go({ reviewRun })} /></main>
           ) : module === "flows" ? (
             <main className={cn("min-h-0 flex-1 overflow-hidden transition-opacity", stale && "pointer-events-none opacity-50")}>
-              <FlowsView projects={projects} />
+              <FlowsView projects={projects} route={loc.library} navigate={library => go({ library })} />
             </main>
           ) : module === "settings" ? (
             <main className={cn("min-h-0 flex-1 overflow-y-auto transition-opacity", stale && "pointer-events-none opacity-50")}>
@@ -584,7 +555,9 @@ function Shell() {
                   </QueryGate>
                 ) : runId ? (
                   <QueryGate query={projectData}>
-                    {() => <RunPane key={runId} query={runQuery} issue={openRunIssue} pr={runPr} tab={runTab} onTab={setRunTab} node={stepNode} onNode={setStepNode} stepTab={stepTab} onStepTab={setStepTab} onBack={() => go({ runId: null })} />}
+                    {() => <RunPane key={runId} query={runQuery} issue={openRunIssue} pr={runPr} tab={runTab} onTab={setRunTab}
+                      node={stepNode} onNode={setStepNode} stepTab={stepTab} onStepTab={setStepTab}
+                      attempt={loc.attempt} onAttempt={(attempt, stepTab) => go({ attempt, stepTab })} onBack={() => go({ runId: null })} />}
                   </QueryGate>
                 ) : (
                   <ProjectFrame project={project} tab={tab} onTab={goTab}>
@@ -677,7 +650,8 @@ function RunPane({
   stepTab,
   onStepTab,
   onBack,
-}: {
+  ...attemptProps
+}: AttemptProps & {
   query: { data: RunDetail | undefined; error: string | null; reload: () => void }
   issue: CachedIssue | undefined
   pr: OpenPr | undefined
@@ -689,7 +663,7 @@ function RunPane({
   onStepTab: (tab: StepTab) => void
   onBack: () => void
 }) {
-  if (run.data) return <RunView run={run.data} issue={issue} pr={pr} tab={tab} onTabChange={onTab} node={node} onNodeChange={onNode} stepTab={stepTab} onStepTab={onStepTab} />
+  if (run.data) return <RunView run={run.data} issue={issue} pr={pr} tab={tab} onTabChange={onTab} node={node} onNodeChange={onNode} stepTab={stepTab} onStepTab={onStepTab} {...attemptProps} />
   if (run.error) {
     return (
       <Problem

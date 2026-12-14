@@ -49,10 +49,7 @@ export function InboxView({ inbox, decisionId, decisions, projects, onSelect, on
   const back = useRef<HTMLButtonElement>(null)
   const detail = useRef<HTMLElement>(null)
 
-  const openDetail = (id: DecisionId) => {
-    if (wide) onSelect(id)
-    else onOpen(id)
-  }
+  const openDetail = onOpen
   const returnToList = () => {
     onBack()
     requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`[data-decision="${current?.id}"] > button`)?.focus({ preventScroll: true }))

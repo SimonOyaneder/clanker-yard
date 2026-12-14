@@ -19,7 +19,7 @@ export interface NavHistory<L> {
  * pantalla y `same` dice si dos lugares son el mismo (no se apila uno repetido). Escucha también ⌘[ y ⌘], ⌘← y
  * ⌘→ (fuera de un campo de texto) y los botones de pulgar del mouse.
  */
-export function useNavHistory<L extends object>(here: L, apply: (to: L) => void, same: (a: L, b: L) => boolean, browser = false): NavHistory<L> {
+export function useNavHistory<L extends object>(here: L, apply: (to: L) => void, same: (a: L, b: L) => boolean, browser = false, url?: (to: L) => string): NavHistory<L> {
   const current = useRef(here)
   current.current = here
   const back = useRef<L[]>([])
@@ -35,31 +35,31 @@ export function useNavHistory<L extends object>(here: L, apply: (to: L) => void,
       if (!state?.yard) return
       index.current = state.yard.index
       last.current = Math.max(last.current, index.current)
-      current.current = state.yard.location
+      current.current = { ...current.current, ...state.yard.location }
       apply(current.current)
     }
     if (window.history.state?.yard) restore(window.history.state)
-    else window.history.replaceState({ yard: { index: 0, location: current.current } }, "")
+    window.history.replaceState({ yard: { index: index.current, location: current.current } }, "", url?.(current.current))
     const onPop = (event: PopStateEvent) => restore(event.state)
     window.addEventListener("popstate", onPop)
     return () => window.removeEventListener("popstate", onPop)
-  }, [browser, apply])
+  }, [browser, apply, url])
 
   const replace = useCallback(
     (to: Partial<L>) => {
       const next = { ...current.current, ...to }
-      if (browser) window.history.replaceState({ yard: { index: index.current, location: next } }, "")
+      if (browser) window.history.replaceState({ yard: { index: index.current, location: next } }, "", url?.(next))
       current.current = next
       apply(next)
     },
-    [apply, browser],
+    [apply, browser, url],
   )
   const go = useCallback(
     (to: Partial<L>) => {
       const next = { ...current.current, ...to }
       if (same(current.current, next)) return replace(to)
       if (browser) {
-        window.history.pushState({ yard: { index: index.current + 1, location: next } }, "")
+        window.history.pushState({ yard: { index: index.current + 1, location: next } }, "", url?.(next))
         index.current++
         last.current = index.current
       } else {
@@ -69,7 +69,7 @@ export function useNavHistory<L extends object>(here: L, apply: (to: L) => void,
       current.current = next
       apply(next)
     },
-    [apply, same, browser, replace],
+    [apply, same, browser, replace, url],
   )
   const step = useCallback(
     (from: { current: L[] }, to: { current: L[] }) => {
