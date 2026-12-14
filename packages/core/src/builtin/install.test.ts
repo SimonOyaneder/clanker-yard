@@ -43,6 +43,7 @@ const ACTIONS = {
   "ci.failureReport": ["ok"],
   "pr.reply": ["ok"],
   "review.requestBot": ["ok", "none"],
+  "review.requestDocs": ["ok", "none"],
   "stack.restack": ["ok", "conflict"],
   "stack.restackRewritten": ["ok", "conflict"],
   "chat.applyProposal": ["ok", "conflict", "stale"],

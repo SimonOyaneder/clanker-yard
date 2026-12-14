@@ -200,16 +200,28 @@ export const PR_FEEDBACK: FlowDef = {
       args: { pr: "$run.params.pr" },
       on: { ok: "bot-wait", none: "ci-wait" },
     },
+    // Espera la review que pidió el paso anterior: la de código, o la de docs si viene de `docs-req` (`docs: true`).
     "bot-wait": {
       type: "wait",
       event: "pr.botReviewOrFailure",
-      args: { pr: "$run.params.pr", after: "$prev.requestedAt" },
+      args: { pr: "$run.params.pr", after: "$prev.requestedAt", docs: "$prev.docs" },
       timeoutSec: 540,
       on: {
-        lgtm: "ci-wait",
+        lgtm: "docs-req",
         findings: "triage",
         failed: { to: "bot-req", maxRounds: 2, exhausted: "bot-failed" },
         timeout: { to: "ci-wait", note: "El bot no respondió" },
+      },
+    },
+    // Con el LGTM, el docs review del pack si el PR toca docs (`none` si no, o si ya lo aprobó en este head). Sus
+    // hallazgos vuelven por `bot-wait` al mismo triage, y el arreglo pide de nuevo la review de código.
+    "docs-req": {
+      type: "action",
+      action: "review.requestDocs",
+      args: { pr: "$run.params.pr", ws: "$run.params.ws" },
+      on: {
+        ok: { to: "bot-wait", counter: "docs", maxRounds: 5, exhausted: { to: "ci-wait", note: "El docs review sigue pidiendo cambios" } },
+        none: "ci-wait",
       },
     },
     "bot-failed": {

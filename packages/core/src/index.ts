@@ -146,6 +146,7 @@ export {
   prReplyAction,
   prResolveThreadAction,
   reviewRequestBotAction,
+  reviewRequestDocsAction,
 } from "./github/actions/pr-feedback";
 
 export { preparePush } from "./commits/prepare-push";

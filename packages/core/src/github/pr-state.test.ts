@@ -209,6 +209,60 @@ describe("bot de review", () => {
   });
 });
 
+describe("docs review del bot", () => {
+  const withDocs: ResolvedPack = {
+    ...example,
+    reviewBot: {
+      ...example.reviewBot!,
+      docs: {
+        request: { type: "comment", body: "/review docs" },
+        reviewMatch: "^\\*\\*Verdict:\\*\\*",
+        lgtm: { reviewState: "COMMENTED", bodyMatch: "Ship as is", sameSha: true },
+        paths: [{ repos: ["acme/web"], globs: ["docs/**"] }],
+      },
+    },
+  };
+  const code = review(bot("review-bot[bot]"), "APPROVED", { body: "LGTM", at: "2026-11-10T10:00:00Z" });
+  const docsReview = (body: string, at = "2026-11-10T11:00:00Z") => review(bot("review-bot[bot]"), "COMMENTED", { body, at });
+
+  test("el docs review va en bot.docs y no pisa el LGTM del de código aunque llegue después", () => {
+    const docs = docsReview("**Verdict:** Ship as is");
+
+    expect(build(prNode({ reviews: [code, docs] }), withDocs).bot).toMatchObject({
+      state: "lgtm",
+      reviewId: Number(code.fullDatabaseId),
+      docs: { state: "lgtm", reviewId: Number(docs.fullDatabaseId), sha: HEAD_SHA, at: "2026-11-10T11:00:00Z", findings: [] },
+    });
+  });
+
+  test("un docs review que pide cambios trae sus threads como hallazgos", () => {
+    const open = thread(bot("review-bot[bot]"), "🟠 **Should-fix** define CEP");
+
+    expect(build(prNode({ reviews: [code, docsReview("**Verdict:** Ship with should-fixes")], reviewThreads: [open] }), withDocs).bot.docs).toMatchObject({
+      state: "findings",
+      findings: [{ id: open.comments.nodes[0]!.fullDatabaseId, text: "🟠 **Should-fix** define CEP" }],
+    });
+  });
+
+  test("sin docs review todavía, bot.docs es none; sin docs en el pack, el docs review cuenta como la última del bot", () => {
+    expect(build(prNode({ reviews: [code] }), withDocs).bot.docs).toEqual({ state: "none", findings: [] });
+    expect(build(prNode({ reviews: [code, docsReview("**Verdict:** Ship as is")] })).bot).toMatchObject({ state: "findings" });
+  });
+
+  test("el wait con docs espera el docs review pedido, y sin docs el de código", () => {
+    const pr = { account: VIEWER, repo: "acme/web", number: 1 };
+    const waits = prWaits({ get: () => Promise.reject(new Error("sin sondeo")) });
+    const after = Date.parse("2026-11-10T10:30:00Z");
+    const match = (reviews: ReturnType<typeof review>[], docs: boolean) =>
+      waits.botReview.match({ type: "pr.botReview", pr, state: build(prNode({ reviews }), withDocs) }, { pr, after, docs });
+
+    expect(match([code], true)).toBeUndefined();
+    expect(match([code, docsReview("**Verdict:** Ship as is")], true)).toMatchObject({ outcome: "lgtm" });
+    expect(match([code, docsReview("**Verdict:** Ship with should-fixes")], true)).toMatchObject({ outcome: "findings" });
+    expect(match([code, docsReview("**Verdict:** Ship as is")], false)).toBeUndefined();
+  });
+});
+
 describe("threads", () => {
   test("humano abierto, humano resuelto y del bot abierto, cada uno por quien abrió el thread", () => {
     const state = build(

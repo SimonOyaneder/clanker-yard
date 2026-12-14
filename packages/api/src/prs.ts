@@ -61,6 +61,15 @@ export const BotFinding = z.object({
 });
 export type BotFinding = z.infer<typeof BotFinding>;
 
+/** Lo último que dijo el bot en una de sus reviews (la de código o la de `reviewBot.docs`): ver `PrState.bot`. */
+const BotReview = z.object({
+  state: z.enum(["none", "lgtm", "findings"]),
+  sha: z.string().optional(),
+  reviewId: z.int().optional(),
+  at: z.string().optional(),
+  findings: z.array(BotFinding),
+});
+
 /**
  * Qué dice la estrategia de merge sobre un PR abierto (`docs/design.html#d-ops`, "Tres niveles de merge"):
  * `ready` es la píldora verde, `blockers` lo que la apaga (el texto que ve
@@ -112,16 +121,13 @@ export const PrState = z.object({
    * `sha`, `reviewId` y `at` (ISO 8601) son los de la review del bot: quien espere al bot compara `sha`
    * con `headSha` y `at` con el momento en que le pidió la review. `findings` solo viene con
    * `state: "findings"`: sus threads sin resolver o, si no dejó threads, el cuerpo de su review.
-   * Sin bot en el pack siempre es `none`.
+   * Sin bot en el pack siempre es `none`. Con `reviewBot.docs` en el pack, sus reviews no cuentan aquí: van en
+   * `docs`, con las mismas reglas y la regla de LGTM de `reviewBot.docs`.
    */
-  bot: z.object({
+  bot: BotReview.extend({
     /** Inicio del check de ejecución fallido del bot en el head actual. */
     failedCheckStartedAt: z.string().optional(),
-    state: z.enum(["none", "lgtm", "findings"]),
-    sha: z.string().optional(),
-    reviewId: z.int().optional(),
-    at: z.string().optional(),
-    findings: z.array(BotFinding),
+    docs: BotReview.optional(),
   }),
   ci: z.object({
     state: z.enum(["pending", "green", "red", "none"]),

@@ -16,6 +16,7 @@ import {
   prReplyAction,
   prResolveThreadAction,
   reviewRequestBotAction,
+  reviewRequestDocsAction,
   type ActionCtx,
   type Connections,
   type Store,
@@ -188,6 +189,60 @@ describe("review.requestBot", () => {
     const mutations = new Set(graphqlWrites(sim));
     const writes = sim.requests.filter((r) => r.method === "POST" && (r.path !== "/graphql" || mutations.has(r)));
     expect(writes.map((r) => (r.path === "/graphql" ? "resolve" : "comment")).slice(-3)).toEqual(["resolve", "resolve", "comment"]);
+  });
+});
+
+describe("review.requestDocs", () => {
+  const DOCS = {
+    request: { type: "comment", body: "/review docs" },
+    reviewMatch: "^\\*\\*Verdict:\\*\\*",
+    lgtm: { reviewState: "COMMENTED", bodyMatch: "Ship as is", sameSha: true },
+    paths: [{ repos: [REPO], globs: ["spec/openapi/**", "openapi_spec/*"] }],
+  };
+  const WITH_DOCS = { ...PACK, reviewBot: { ...PACK.reviewBot, docs: DOCS } };
+  const ws = { workspaceId: "ws_1", path: "/tmp/ws", branch: "feat", baseSha: "base0", fencingToken: 1 };
+
+  /** El worktree del PR: `files` es lo que devuelve su `git diff --name-only` desde la base vigente. */
+  async function setupDocs(files: string[], pack: object = WITH_DOCS) {
+    const env = await setup({ pack });
+    const calls: string[][] = [];
+    const workspaces = { baseSha: () => "base1", git: async (_ws: unknown, ...args: string[]) => (calls.push(args), `${files.join("\n")}\n`) };
+    return { ...env, calls, requestDocs: reviewRequestDocsAction({ ...env.deps, workspaces }) };
+  }
+
+  test("si el PR toca docs del repo comenta el comando tal cual y da requestedAt con docs: true", async () => {
+    const { pr, ref, calls, requestDocs } = await setupDocs(["app/models/transfer.rb", "spec/openapi/resources/v2/transfer.rb"]);
+
+    const result = await requestDocs.run(requestDocs.args.parse({ pr: ref, ws }), ctx("run_1:docs-req:1"));
+
+    expect(conversation(pr)).toEqual(["/review docs"]);
+    expect(result).toEqual({ outcome: "ok", output: { requestedAt: Date.parse(pr.node().comments[0]!.createdAt), docs: true } });
+    expect(calls).toEqual([["diff", "--name-only", "base1", "HEAD"]]);
+  });
+
+  test("sin archivos de docs, con el repo fuera de paths o sin docs en el pack da none y no comenta", async () => {
+    const outsideRepo = { ...WITH_DOCS, reviewBot: { ...WITH_DOCS.reviewBot, docs: { ...DOCS, paths: [{ repos: ["octocat/otro"], globs: ["**"] }] } } };
+    for (const [files, pack] of [
+      [["app/models/transfer.rb", "spec/openapi.rb"], WITH_DOCS],
+      [["spec/openapi/a.rb"], outsideRepo],
+      [["spec/openapi/a.rb"], PACK],
+    ] as const) {
+      const { pr, ref, requestDocs } = await setupDocs([...files], pack);
+
+      expect(await requestDocs.run(requestDocs.args.parse({ pr: ref, ws }), ctx("run_1:docs-req:1"))).toEqual({ outcome: "none" });
+      expect(conversation(pr)).toEqual([]);
+    }
+  });
+
+  test("si el docs review ya aprobó el head no lo vuelve a pedir, pero sí si aprobó un commit anterior", async () => {
+    const { pr, ref, requestDocs } = await setupDocs(["openapi_spec/core-api.json"]);
+    pr.review(BOT, "COMMENTED", { body: "**Verdict:** Ship as is", sha: "0".repeat(40) });
+
+    expect((await requestDocs.run(requestDocs.args.parse({ pr: ref, ws }), ctx("run_1:docs-req:1"))).outcome).toBe("ok");
+
+    pr.review(BOT, "COMMENTED", { body: "**Verdict:** Ship as is" });
+    expect(await requestDocs.run(requestDocs.args.parse({ pr: ref, ws }), ctx("run_1:docs-req:2"))).toEqual({ outcome: "none" });
+    expect(conversation(pr)).toEqual(["/review docs"]);
   });
 });
 

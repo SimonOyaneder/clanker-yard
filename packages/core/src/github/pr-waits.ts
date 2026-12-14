@@ -99,7 +99,8 @@ interface TriageItem {
  * efectos: solo leen. Un sondeo que falla (cuota, red) deja el wait esperando y se reintenta en el
  * siguiente.
  *
- * - `pr.botReview { pr, after }`: `after` es `requestedAt` (ms) de `review.requestBot`; solo cuenta una
+ * - `pr.botReview { pr, after, docs? }`: con `docs` mira el docs review del pack (`bot.docs`) en vez del de código,
+ *   sin `failed`. `after` es `requestedAt` (ms) de `review.requestBot` o `review.requestDocs`; solo cuenta una
  *   review del bot posterior. `lgtm` (solo si la regla del pack lo da: ver `PrState.bot`) o `findings`
  *   con `items` para triage. Sin bot en el pack nunca resuelve: el flujo no lo espera porque
  *   `review.requestBot` da `none`. `pr.botReviewOrFailure` también da `failed` si no llegó la
@@ -119,20 +120,23 @@ export function prWaits(prs: Pick<Prs, "get">, { headSeen, now = Date.now }: PrW
   const botWait = (name: "pr.botReview" | "pr.botReviewOrFailure") =>
     prWait({
       name,
-      args: z.object({ pr: PrRef, after: z.number() }),
+      // `docs`: lo que se espera es el docs review (`bot.docs`), no el de código; es lo que da `review.requestDocs`.
+      args: z.object({ pr: PrRef, after: z.number(), docs: z.boolean().nullish() }),
       outcomes: name === "pr.botReview" ? ["lgtm", "findings"] : ["lgtm", "findings", "failed"],
       key: "botReview",
       prs,
-      decide({ bot }, { after }) {
-        if (bot.state === "none" || bot.at === undefined || Date.parse(bot.at) <= after) {
-          if (name === "pr.botReviewOrFailure" && bot.failedCheckStartedAt && Date.parse(bot.failedCheckStartedAt) > after) {
+      decide({ bot }, { after, docs }) {
+        // El check que falla es el del comando de código: no dice nada del docs review.
+        const review = docs ? (bot.docs ?? { state: "none" as const, findings: [] }) : bot;
+        if (review.state === "none" || review.at === undefined || Date.parse(review.at) <= after) {
+          if (!docs && name === "pr.botReviewOrFailure" && bot.failedCheckStartedAt && Date.parse(bot.failedCheckStartedAt) > after) {
             return { outcome: "failed" };
           }
           return undefined;
         }
-        if (bot.state === "lgtm") return { outcome: "lgtm", output: { sha: bot.sha, reviewId: bot.reviewId } };
-        const items = bot.findings.map(({ id, path, line, text }): TriageItem => ({ id, kind: "bot", ...(path && { path }), ...(line && { line }), text }));
-        return { outcome: "findings", output: { sha: bot.sha, reviewId: bot.reviewId, items } };
+        if (review.state === "lgtm") return { outcome: "lgtm", output: { sha: review.sha, reviewId: review.reviewId } };
+        const items = review.findings.map(({ id, path, line, text }): TriageItem => ({ id, kind: "bot", ...(path && { path }), ...(line && { line }), text }));
+        return { outcome: "findings", output: { sha: review.sha, reviewId: review.reviewId, items } };
       },
     });
   return {

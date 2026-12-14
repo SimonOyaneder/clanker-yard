@@ -28,7 +28,7 @@ import { createAskpass } from "./git/askpass";
 import { createLegacyImporter } from "./import/legacy";
 import { createGitRemote } from "./git/remote";
 import { prApplyLocalPatchAction } from "./github/actions/apply-local-patch";
-import { ciFailureReportAction, councilThreadsAction, prBotThreadsAction, prCommentAction, prReplyAction, prResolveThreadAction, reviewRequestBotAction } from "./github/actions/pr-feedback";
+import { ciFailureReportAction, councilThreadsAction, prBotThreadsAction, prCommentAction, prReplyAction, prResolveThreadAction, reviewRequestBotAction, reviewRequestDocsAction } from "./github/actions/pr-feedback";
 import { createPrCache, type PrRow } from "./github/pr-cache";
 import { prWaits, signalPr } from "./github/pr-waits";
 import { createMergeScope } from "./github/merge-scope";
@@ -355,6 +355,7 @@ export async function startCore(opts: StartCoreOptions): Promise<Core> {
   flows.registerAction(chatPrStateAction({ store }));
   const feedback = { connections: opts.connections, packs, ...gap };
   for (const action of [ciFailureReportAction, councilThreadsAction, prBotThreadsAction, prCommentAction, prReplyAction, prResolveThreadAction, reviewRequestBotAction]) flows.registerAction(action(feedback));
+  flows.registerAction(reviewRequestDocsAction({ ...feedback, workspaces }));
   const headSeen = ({ repo, number }: PrRef) => {
     const registered = repos.byRemote(repo);
     const row = registered && prCache.row(registered.id, number);

@@ -128,18 +128,30 @@ function failedBotCheck(node: PrNode, { reviewBot }: ResolvedPack) {
   return check.startedAt ? { failedCheckStartedAt: check.startedAt } : {};
 }
 
-function botOf(node: PrNode, { reviewBot }: ResolvedPack): PrState["bot"] {
-  if (!reviewBot) return { state: "none", findings: [] };
-  const last = node.reviews
-    .filter((r) => r.author && reviewBot.logins.includes(r.author.login) && r.state !== "PENDING" && r.state !== "DISMISSED")
-    .sort((a, b) => byTime(a.submittedAt).localeCompare(byTime(b.submittedAt)))
-    .at(-1);
-  if (!last) return { state: "none", findings: [] };
+type BotLgtm = NonNullable<ResolvedPack["reviewBot"]>["lgtm"];
+type BotReview = Omit<PrState["bot"], "failedCheckStartedAt" | "docs">;
 
-  const { lgtm } = reviewBot;
+/** El code review en `bot` y, si el pack declara `reviewBot.docs`, el docs review en `bot.docs`. */
+export function botOf(node: PrNode, { reviewBot }: ResolvedPack): PrState["bot"] {
+  if (!reviewBot) return { state: "none", findings: [] };
+  const reviews = node.reviews
+    .filter((r) => r.author && reviewBot.logins.includes(r.author.login) && r.state !== "PENDING" && r.state !== "DISMISSED")
+    .sort((a, b) => byTime(a.submittedAt).localeCompare(byTime(b.submittedAt)));
+  const { docs } = reviewBot;
+  if (!docs) return lastReviewOf(node, reviewBot.logins, reviewBot.lgtm, reviews);
+  const isDocs = (review: RawReview) => new RegExp(docs.reviewMatch).test(review.body);
+  return {
+    ...lastReviewOf(node, reviewBot.logins, reviewBot.lgtm, reviews.filter((r) => !isDocs(r))),
+    docs: lastReviewOf(node, reviewBot.logins, docs.lgtm, reviews.filter(isDocs)),
+  };
+}
+
+function lastReviewOf(node: PrNode, botLogins: string[], lgtm: BotLgtm, reviews: RawReview[]): BotReview {
+  const last = reviews.at(-1);
+  if (!last) return { state: "none", findings: [] };
   const sha = last.commit?.oid;
   const review = { ...(sha && { sha }), reviewId: Number(last.fullDatabaseId), ...(last.submittedAt && { at: last.submittedAt }) };
-  if (!isLgtm(last, lgtm)) return { state: "findings", ...review, findings: findingsOf(node, reviewBot.logins, last) };
+  if (!isLgtm(last, lgtm)) return { state: "findings", ...review, findings: findingsOf(node, botLogins, last) };
   // Un LGTM de un commit anterior no vale para el head de hoy: es como si el bot no hubiera revisado.
   if (lgtm.sameSha && sha !== node.headRefOid) return { state: "none", findings: [] };
   return { state: "lgtm", ...review, findings: [] };
@@ -156,7 +168,7 @@ function findingsOf(node: PrNode, botLogins: string[], review: RawReview): BotFi
   return [{ id: `review-${review.fullDatabaseId}`, text: review.body.trim() || "El bot no aprobó y no dejó comentarios." }];
 }
 
-function isLgtm(review: RawReview, lgtm: NonNullable<ResolvedPack["reviewBot"]>["lgtm"]): boolean {
+function isLgtm(review: RawReview, lgtm: BotLgtm): boolean {
   const states: string[] = Array.isArray(lgtm.reviewState) ? lgtm.reviewState : [lgtm.reviewState];
   return states.includes(review.state) && (lgtm.bodyMatch === undefined || new RegExp(lgtm.bodyMatch).test(review.body));
 }

@@ -1,14 +1,16 @@
 import { execFile } from "node:child_process";
+import { matchesGlob } from "node:path";
 import { PrRef, type ResolvedPack } from "@clanker/api";
 import * as z from "zod";
-import { cleanMessage } from "../../commits/apply";
+import { ApplyArgs, cleanMessage } from "../../commits/apply";
 import type { Connections } from "../../connections/connections";
 import { PermanentActionError, type ActionCtx, type ActionDef, type ActionResult } from "../../flows/catalog";
 import { OUTPUT_INLINE_MAX_BYTES } from "../../flows/run-reads";
 import type { Packs } from "../../packs/packs";
+import type { Workspaces } from "../../workspaces/workspaces";
 import type { GitHubClient } from "../client";
 import { fetchPr, PrNotFoundError, type PrNode, type RawThread } from "../pr-query";
-import { answered, humanTest } from "../pr-state";
+import { answered, botOf, humanTest } from "../pr-state";
 
 // Lo que el core escribe en un PR además de publicarlo: comentarios, respuestas a threads, resolverlos y
 // pedirle review al bot (`docs/design.html#d-agents`, biblioteca de acciones). Todo sale con el token de
@@ -462,6 +464,48 @@ export function ciFailureReportAction(deps: PrFeedbackDeps): ActionDef<typeof Fa
           }
         }
         return { outcome: "ok", output: { items: fitReports(entries) } };
+      }),
+  };
+}
+
+export interface RequestDocsDeps extends PrFeedbackDeps {
+  workspaces: Pick<Workspaces, "git" | "baseSha">;
+}
+
+const RequestDocsArgs = z.object({ pr: PrRef, ws: ApplyArgs.shape.ws });
+
+/**
+ * `review.requestDocs`: pide el docs review del pack (`reviewBot.docs.request`, tal cual, sin prefijo) si el PR toca
+ * los archivos que el pack declara para su repo (`reviewBot.docs.paths`, contra `git diff` del worktree desde su base
+ * vigente). Como `review.requestBot`, antes resuelve los threads resolubles que ya tienen respuesta. `none` sin docs
+ * review en el pack, si el repo no está en `paths`, si el PR no toca esos archivos o si el docs review ya dio LGTM
+ * sobre el head del PR: así el flujo no lo vuelve a pedir después de aprobado. Output del `ok`: `{ requestedAt, docs:
+ * true }`, lo que espera `pr.botReview` con `docs`.
+ */
+export function reviewRequestDocsAction(deps: RequestDocsDeps): ActionDef<typeof RequestDocsArgs> {
+  return {
+    name: "review.requestDocs",
+    args: RequestDocsArgs,
+    outcomes: ["ok", "none"],
+    effects: "remote",
+    run: (args, ctx) =>
+      onPr(deps, args.pr, async (target): Promise<ActionResult> => {
+        const docs = target.pack.reviewBot?.docs;
+        const globs = docs?.paths.filter((p) => p.repos.includes(args.pr.repo)).flatMap((p) => p.globs) ?? [];
+        if (!docs || globs.length === 0) return { outcome: "none" };
+        const base = deps.workspaces.baseSha(args.ws);
+        const files = (await deps.workspaces.git(args.ws, "diff", "--name-only", base, "HEAD")).split("\n").filter(Boolean);
+        if (!files.some((file) => globs.some((glob) => matchesGlob(file, glob)))) return { outcome: "none" };
+        const node = await fetchPr(target.client, { owner: target.owner, name: target.name }, target.number);
+        const review = botOf(node, target.pack).docs;
+        if (review?.state === "lgtm" && review.sha === node.headRefOid) return { outcome: "none" };
+        const write = spaced(deps, ctx.signal);
+        const requested = await ctx.once("requestDocs", async () => {
+          await resolveAnswered(target, write);
+          const comment = await postComment(target, docs.request.body, write);
+          return { requestedAt: Date.parse(comment.created_at) };
+        });
+        return { outcome: "ok", output: { ...requested, docs: true } };
       }),
   };
 }

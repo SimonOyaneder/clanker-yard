@@ -75,6 +75,13 @@ const SPECS: Record<string, StubSpec> = {
       local: { prId: "pr_00000000000000000000000001", branch: "cla-1", base: "cla-0", head: "1".repeat(40) },
     },
   },
+  // `none` primero: sin guion, el PR no toca docs y el feedback sigue al CI como antes.
+  "review.requestDocs": {
+    kind: "action",
+    outcomes: ["none", "ok"],
+    effects: "remote",
+    outputs: { ok: { requestedAt: 0, docs: true } },
+  },
   "pr.botReviewOrFailure": {
     kind: "wait",
     outcomes: ["lgtm", "findings", "failed"],

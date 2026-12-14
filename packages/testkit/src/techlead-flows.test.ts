@@ -268,6 +268,7 @@ describe("de-issue-a-pr con el runtime fake", () => {
     expect(flows.getRun(feedback!.id).steps.map((s) => [s.nodeId, s.outcome])).toEqual([
       ["bot-req", "ok"],
       ["bot-wait", "lgtm"],
+      ["docs-req", "none"],
       ["ci-wait", "ok"],
       ["ci-bots", "none"],
     ]);
@@ -425,6 +426,29 @@ describe("pr-feedback con el runtime fake", () => {
     expect(stubs.calls["pr.ci"]).toBeUndefined();
   });
 
+  test("con el LGTM pide el docs review, lo espera con docs: true y no lo vuelve a pedir una vez aprobado", async () => {
+    const { flows, store, stubs } = await setup({
+      fixtures: fixtures("base", "reviews-ok"),
+      script: { "review.requestDocs": ["ok", "none"], "pr.botReviewOrFailure": ["lgtm", "lgtm"] },
+    });
+    saveTemplates(flows);
+
+    const { runId, run } = await runTechlead(flows, store);
+
+    expect(run).toMatchObject({ status: "done", outcome: "done" });
+    const [feedback] = flows.listRuns().filter((r) => r.parentRunId === runId);
+    expect(flows.getRun(feedback!.id).steps.map((s) => [s.nodeId, s.outcome])).toEqual([
+      ["bot-req", "ok"],
+      ["bot-wait", "lgtm"],
+      ["docs-req", "ok"],
+      ["bot-wait", "lgtm"],
+      ["docs-req", "none"],
+      ["ci-wait", "ok"],
+      ["ci-bots", "none"],
+    ]);
+    expect(stubs.calls["pr.botReviewOrFailure"]!.map((call) => (call as { docs?: unknown }).docs ?? null)).toEqual([null, true]);
+  });
+
   test("un CI rojo ajeno cierra el feedback con una nota", async () => {
     const { flows, store } = await setup({
       fixtures: fixtures("base", "reviews-ok", "feedback"),
@@ -436,7 +460,7 @@ describe("pr-feedback con el runtime fake", () => {
 
     expect(run).toMatchObject({ status: "done", outcome: "done" });
     const [feedback] = flows.listRuns().filter((r) => r.parentRunId === runId);
-    expect(topLevel(flows.getRun(feedback!.id))).toEqual(["bot-req", "bot-wait", "ci-wait", "ci-report", "ci-triage"]);
+    expect(topLevel(flows.getRun(feedback!.id))).toEqual(["bot-req", "bot-wait", "docs-req", "ci-wait", "ci-report", "ci-triage"]);
     expect(notes(store, feedback!.id)).toEqual(["CI rojo ajeno o flaky"]);
   });
 });
@@ -454,6 +478,7 @@ describe("pr-feedback con los waits reales sobre el GitHub simulado", () => {
     expect(flows.getRun(feedback!.id).steps.map((s) => [s.nodeId, s.outcome])).toEqual([
       ["bot-req", "ok"],
       ["bot-wait", "lgtm"],
+      ["docs-req", "none"],
       ["ci-wait", "ok"],
       ["ci-bots", "none"],
     ]);
@@ -468,7 +493,7 @@ describe("pr-feedback con los waits reales sobre el GitHub simulado", () => {
 
     expect(run).toMatchObject({ status: "done", outcome: "done" });
     const [feedback] = flows.listRuns().filter((r) => r.parentRunId === runId);
-    expect(topLevel(flows.getRun(feedback!.id))).toEqual(["bot-req", "bot-wait", "ci-wait", "ci-report", "ci-triage"]);
+    expect(topLevel(flows.getRun(feedback!.id))).toEqual(["bot-req", "bot-wait", "docs-req", "ci-wait", "ci-report", "ci-triage"]);
     expect(notes(store, feedback!.id)).toEqual(["CI rojo ajeno o flaky"]);
   });
 });

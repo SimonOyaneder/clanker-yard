@@ -63,24 +63,47 @@ const Signal = z
   });
 export type Signal = z.infer<typeof Signal>;
 
+/** Cómo se le pide una review al bot. */
+const BotRequest = z.strictObject({ type: z.literal("comment"), body: z.string().min(1) });
+
 const ReviewState = z.enum(["APPROVED", "COMMENTED", "CHANGES_REQUESTED"]);
+
+/** Cuándo una review del bot es un LGTM. */
+const BotLgtm = z.strictObject({
+  /** El estado de la review, o los estados que valen (un bot que a veces aprueba y a veces solo comenta su LGTM). */
+  reviewState: z.union([ReviewState, z.array(ReviewState).min(1)]),
+  bodyMatch: Pattern.optional(),
+  /** El LGTM solo vale si es sobre el head actual del PR. */
+  sameSha: z.boolean().optional(),
+});
+
+/**
+ * Una segunda review del mismo bot que se pide aparte y solo cuando el PR toca ciertos archivos (p. ej. la de
+ * documentación). Sus reviews no son las de código: `reviewMatch` las separa.
+ */
+const DocsReview = z.strictObject({
+  request: BotRequest,
+  /** Una review del bot cuyo cuerpo calza es de esta review, no de la de código. */
+  reviewMatch: Pattern,
+  lgtm: BotLgtm,
+  /**
+   * Qué archivos del PR la piden, por repo (`owner/name`): globs de `path.matchesGlob` contra las rutas que el PR
+   * cambia. Un repo que no aparece no la pide.
+   */
+  paths: z
+    .array(z.strictObject({ repos: z.array(z.string().min(1)).min(1), globs: z.array(z.string().min(1)).min(1) }))
+    .min(1),
+});
 
 /** El bot de review del repo (en el pack de ejemplo, `review-bot`). */
 const ReviewBot = z.strictObject({
   logins: z.array(z.string().min(1)).min(1),
-  /** Cómo se le pide una review. */
-  request: z.strictObject({ type: z.literal("comment"), body: z.string().min(1) }),
-  /** Cuándo una review del bot es un LGTM. */
-  lgtm: z.strictObject({
-    /** El estado de la review, o los estados que valen (un bot que a veces aprueba y a veces solo comenta su LGTM). */
-    reviewState: z.union([ReviewState, z.array(ReviewState).min(1)]),
-    bodyMatch: Pattern.optional(),
-    /** El LGTM solo vale si es sobre el head actual del PR. */
-    sameSha: z.boolean().optional(),
-  }),
+  request: BotRequest,
+  lgtm: BotLgtm,
   timeoutSec: z.number().positive().optional(),
   /** Autores cuyos threads el core puede resolver después de responderlos. */
   resolvableAuthors: z.array(z.string().min(1)).optional(),
+  docs: DocsReview.optional(),
 });
 
 const CheckState = z.enum(["SUCCESS", "SKIPPED", "NEUTRAL", "FAILURE", "ERROR", "PENDING"]);

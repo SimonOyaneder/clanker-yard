@@ -59,6 +59,7 @@ function setup(): { defs: Defs; flows: Flows } {
   action("workspace.syncBase", ["same", "rebased", "conflict"], "local");
   action("recipe.check", ["ok", "fail"], "local", z.object({ ws: z.unknown(), scope: z.enum(["changed", "all"]) }));
   action("review.requestBot", ["ok", "none"], "remote");
+  action("review.requestDocs", ["ok", "none"], "remote");
   action("pr.publish", ["ok", "replan"], "remote");
   action("pr.pushFixups", ["ok", "route"], "remote");
   action("pr.reply", okOnly, "remote");
