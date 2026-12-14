@@ -157,7 +157,8 @@ function findingsOf(node: PrNode, botLogins: string[], review: RawReview): BotFi
 }
 
 function isLgtm(review: RawReview, lgtm: NonNullable<ResolvedPack["reviewBot"]>["lgtm"]): boolean {
-  return review.state === lgtm.reviewState && (lgtm.bodyMatch === undefined || new RegExp(lgtm.bodyMatch).test(review.body));
+  const states: string[] = Array.isArray(lgtm.reviewState) ? lgtm.reviewState : [lgtm.reviewState];
+  return states.includes(review.state) && (lgtm.bodyMatch === undefined || new RegExp(lgtm.bodyMatch).test(review.body));
 }
 
 type CheckState = "SUCCESS" | "SKIPPED" | "NEUTRAL" | "FAILURE" | "ERROR" | "PENDING";

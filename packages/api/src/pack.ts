@@ -63,6 +63,8 @@ const Signal = z
   });
 export type Signal = z.infer<typeof Signal>;
 
+const ReviewState = z.enum(["APPROVED", "COMMENTED", "CHANGES_REQUESTED"]);
+
 /** El bot de review del repo (en el pack de ejemplo, `review-bot`). */
 const ReviewBot = z.strictObject({
   logins: z.array(z.string().min(1)).min(1),
@@ -70,7 +72,8 @@ const ReviewBot = z.strictObject({
   request: z.strictObject({ type: z.literal("comment"), body: z.string().min(1) }),
   /** Cuándo una review del bot es un LGTM. */
   lgtm: z.strictObject({
-    reviewState: z.enum(["APPROVED", "COMMENTED", "CHANGES_REQUESTED"]),
+    /** El estado de la review, o los estados que valen (un bot que a veces aprueba y a veces solo comenta su LGTM). */
+    reviewState: z.union([ReviewState, z.array(ReviewState).min(1)]),
     bodyMatch: Pattern.optional(),
     /** El LGTM solo vale si es sobre el head actual del PR. */
     sameSha: z.boolean().optional(),

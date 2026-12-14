@@ -146,6 +146,13 @@ describe("bot de review", () => {
     expect(build(prNode({ reviews: [lgtm({ sha: OLD_SHA })] }), pack).bot).toMatchObject({ state: "lgtm", sha: OLD_SHA });
   });
 
+  test("con una lista de estados, un LGTM comentado también vale", () => {
+    const pack: ResolvedPack = { ...example, reviewBot: { ...example.reviewBot!, lgtm: { reviewState: ["APPROVED", "COMMENTED"], bodyMatch: "LGTM" } } };
+
+    expect(build(prNode({ reviews: [review(bot("review-bot[bot]"), "COMMENTED", { body: "LGTM ✅" })] }), pack).bot.state).toBe("lgtm");
+    expect(build(prNode({ reviews: [review(bot("review-bot[bot]"), "CHANGES_REQUESTED", { body: "LGTM salvo esto" })] }), pack).bot.state).toBe("findings");
+  });
+
   test("hallazgos: una review del bot que no cumple la regla (aprobada sin LGTM, comentada o con cambios)", () => {
     const withFindings = [
       review(bot("review-bot[bot]"), "APPROVED", { body: "Approved, pero mira el thread de abajo" }),
