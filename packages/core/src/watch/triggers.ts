@@ -6,7 +6,7 @@ import type { Projects } from "../projects/projects";
 import type { Store } from "../store/store";
 import type { Repos } from "../repos/repos";
 import type { ErrorReporter } from "../errors/reporter";
-import { prById, prRefOf } from "../github/pr-rows";
+import { hasLiveChildren, prById, prRefOf } from "../github/pr-rows";
 
 /** Los eventos de un PR que arrancan flujos (`trigger.type` del flujo es el mismo texto). */
 const TRIGGERS = ["pr.comment", "pr.conflict", "pr.baseConflict", "pr.merged", "pr.base_rewritten"] as const satisfies readonly EventType[];
@@ -43,6 +43,7 @@ export function startTriggers({ store, defs, projects, profiles, repos, flows, e
     if (!row?.owned) return;
     // Un PR local (stacks locales) no está en GitHub: sus flujos reciben `prId` en vez de `pr`.
     const local = row.state === "local";
+    const filters = { ...event.payload, local, ...(event.type === "pr.merged" && { hasLiveChildren: hasLiveChildren(store.db, row.id) }) };
     const pr = local ? undefined : prRefOf(repos, row);
     if (!pr && !local) return;
     // Con threads de council un rebase reescribiría su historia, y eso nunca se fuerza (`workspaces.rebase`).
@@ -57,7 +58,7 @@ export function startTriggers({ store, defs, projects, profiles, repos, flows, e
       // El flujo que gana para este repo; uno que ya no valida lo reporta quien lo lance.
       const def = defs.resolve("flow", slug, { repoId: row.repoId });
       const parsed = def && FlowDef.safeParse(def.body);
-      if (!parsed?.success || parsed.data.trigger.type !== event.type || !matches(parsed.data.trigger.filter, { local, ...event.payload })) continue;
+      if (!parsed?.success || parsed.data.trigger.type !== event.type || !matches(parsed.data.trigger.filter, filters)) continue;
       const declared = Object.keys(parsed.data.params ?? {});
       const params = Object.fromEntries(declared.flatMap((name) => (name in available ? [[name, available[name]]] : [])));
       const scope = `trigger ${slug}`;

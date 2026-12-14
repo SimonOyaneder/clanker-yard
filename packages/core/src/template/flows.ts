@@ -937,7 +937,7 @@ export const RESTACK: FlowDef = {
   id: "restack",
   name: "Restack",
   internal: true,
-  trigger: { type: "pr.merged" },
+  trigger: { type: "pr.merged", filter: { hasLiveChildren: true } },
   lane: "maintenance",
   params: { pr: "PrRef", repo: "RepoRef", externalRounds: { type: "number", default: 3 } },
   limits: { maxCostUsd: null, maxSteps: 50 },

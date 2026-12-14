@@ -119,6 +119,19 @@ export function prHold(db: Db, repoId: RepoId, number: number): boolean {
   );
 }
 
+function liveChildren(db: Db, parentId: string | typeof pullRequests.id) {
+  const child = alias(pullRequests, "child");
+  return db
+    .select({ id: prParents.childId })
+    .from(prParents)
+    .innerJoin(child, eq(child.id, prParents.childId))
+    .where(and(eq(prParents.parentId, parentId), inArray(child.state, ["open", "local"])));
+}
+
+export function hasLiveChildren(db: Db, parentId: string): boolean {
+  return liveChildren(db, parentId).limit(1).get() !== undefined;
+}
+
 /**
  * Los PRs del sistema cerrados (sin merge) con su detalle leído y algún hijo abierto o local, que todavía no tienen la
  * marca `checked` en su punta: los que una cola de merge pudo haber mergeado sin que nadie lo revisara (Watch).
@@ -126,7 +139,6 @@ export function prHold(db: Db, repoId: RepoId, number: number): boolean {
 export function closedPrsWithLiveChildren(db: Db, checked: string): PrRow[] {
   // Watch lo pregunta en cada despertar (cada 2 s) y los cerrados solo crecen: el filtro va entero en SQL, así el
   // `detail` (el `PrState` en JSON) solo se lee y parsea de los pocos que calzan.
-  const child = alias(pullRequests, "child");
   return db
     .select()
     .from(pullRequests)
@@ -135,13 +147,7 @@ export function closedPrsWithLiveChildren(db: Db, checked: string): PrRow[] {
         eq(pullRequests.state, "closed"),
         eq(pullRequests.owned, true),
         isNotNull(pullRequests.detail),
-        exists(
-          db
-            .select({ id: prParents.childId })
-            .from(prParents)
-            .innerJoin(child, eq(child.id, prParents.childId))
-            .where(and(eq(prParents.parentId, pullRequests.id), inArray(child.state, ["open", "local"]))),
-        ),
+        exists(liveChildren(db, pullRequests.id)),
         notExists(
           db
             .select({ id: watchMarks.id })

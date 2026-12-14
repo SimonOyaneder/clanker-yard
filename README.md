@@ -19,7 +19,7 @@ En **Bandeja**, abre una decisión para ver el motivo, las opciones y, si hay pl
 ## Qué puedes hacer
 
 - **Trabajar en paralelo:** priorizar issues, respetar sus dependencias y reservar cupos separados para desarrollo y mantenimiento de PRs.
-- **Mantener PRs apilados:** ver qué PR depende de cuál, mantener los hijos en local para ahorrar CI y reubicarlos cuando se mergea su base.
+- **Mantener PRs apilados:** ver qué PR depende de cuál, mantener los hijos en local para ahorrar CI y reubicarlos cuando se mergea su base. El merge solo dispara `restack` si quedan hijos abiertos o locales.
 - **Pedir cambios desde el PR:** conversar con un agente que prepara un borrador aparte y revisar su propuesta antes de aplicarla.
 - **Seguir las corridas:** ver en qué paso están, consultar su costo y responder decisiones desde la Bandeja.
 - **Adaptar el equipo:** editar flujos, roles y perfiles, y aprobar notas de los agentes para que se usen en futuras corridas.

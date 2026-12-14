@@ -120,6 +120,15 @@ async function chain(draft: { second: boolean; third: boolean }) {
 }
 
 describe("restack con el core real", () => {
+  test("mergear el último PR de la cadena no crea una corrida de mantenimiento", async () => {
+    const { rows } = await chain({ second: false, third: false });
+    const { store, project } = scenario!;
+    const subject = { type: "pr" as const, id: rows[2]! };
+    store.tx((tx) => tx.emit({ type: "pr.merged", origin: "watch", projectId: project.id, subject, payload: { repo: REPO, number: 3 } }));
+
+    expect(store.db.$client.prepare("SELECT id FROM runs WHERE subject_id = ?").all(subject.id)).toEqual([]);
+  });
+
   test("mergear el PR de abajo restackea solo al que queda sobre main y solo el draft que se pusheó pide /review", async () => {
     const { emit, feedbackRuns, comments, remoteLog, remoteSha } = await chain({ second: true, third: false });
     const third = remoteSha("cla-3");
