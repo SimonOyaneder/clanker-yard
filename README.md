@@ -8,6 +8,8 @@ Clanker Yard es una app para macOS que convierte issues de Linear o de una cola 
 2. **Yard toma una issue** y la trabaja en una copia aislada del repo (*worktree*). El flujo incluido, **De issue a PR**, planifica, implementa, corre los checks de la [receta del repo](.clanker/recipe.json) y revisa los cambios con cuatro agentes en paralelo.
 3. **Recibes un PR para revisar.** Yard arma los commits, abre el PR en draft y sigue la CI y el feedback del bot de review, si lo configuraste. Si el flujo necesita tu criterio, solo esa corrida espera en la Bandeja.
 
+Si el check del bot se llama igual que el comando de review y falla sin responder, Yard vuelve a pedir la review hasta dos veces por flujo de feedback. Si sigue fallando, te avisa en la Bandeja.
+
 ## Qué puedes hacer
 
 - **Trabajar en paralelo:** priorizar issues, respetar sus dependencias y reservar cupos separados para desarrollo y mantenimiento de PRs.

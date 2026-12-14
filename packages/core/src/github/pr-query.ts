@@ -51,6 +51,7 @@ export interface RawThread {
 export type RawContext =
   | {
       __typename: "CheckRun";
+      startedAt?: string | null;
       name: string;
       status: "COMPLETED" | "IN_PROGRESS" | "PENDING" | "QUEUED" | "REQUESTED" | "WAITING";
       conclusion:
@@ -125,7 +126,7 @@ const PAGE_SIZE = 100;
 const PAGE_INFO = "pageInfo { hasNextPage endCursor }";
 const THREAD = `id isResolved comments(first: 20) { nodes { fullDatabaseId body path line createdAt author { __typename login } } }`;
 const CONTEXT = `__typename
-  ... on CheckRun { name status conclusion isRequired(pullRequestNumber: $number) title summary detailsUrl }
+  ... on CheckRun { name status conclusion startedAt isRequired(pullRequestNumber: $number) title summary detailsUrl }
   ... on StatusContext { context state isRequired(pullRequestNumber: $number) description targetUrl }`;
 const ACTOR = "__typename login avatarUrl";
 

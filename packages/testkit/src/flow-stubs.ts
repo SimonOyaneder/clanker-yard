@@ -75,9 +75,9 @@ const SPECS: Record<string, StubSpec> = {
       local: { prId: "pr_00000000000000000000000001", branch: "cla-1", base: "cla-0", head: "1".repeat(40) },
     },
   },
-  "pr.botReview": {
+  "pr.botReviewOrFailure": {
     kind: "wait",
-    outcomes: ["lgtm", "findings"],
+    outcomes: ["lgtm", "findings", "failed"],
     outputs: { findings: { items: [{ id: "b1", kind: "bot", path: "app/models/transfer.rb", line: 42, text: "Falta validar el monto" }] } },
   },
   "pr.ci": {

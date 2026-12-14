@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { PackSettings, type ResolvedPack } from "@clanker/api";
 import { buildPrState, EXCERPT_MAX_CHARS } from "./pr-state";
+import { prWaits, signalPr } from "./pr-waits";
 import type { PrNode } from "./pr-query";
 import { bot, checkRun, comment, HEAD_SHA, OLD_SHA, prNode, review, statusContext, thread, user } from "../testing/github/pr-fixtures";
 
@@ -50,6 +51,34 @@ const example: ResolvedPack = {
 const noPack: ResolvedPack = { id: null, ...PackSettings.parse({}) };
 
 const build = (node: PrNode, pack = example, more: { hold?: boolean; mergeApplies?: boolean } = {}) => buildPrState(node, { pack, viewer: VIEWER, ...more });
+
+describe("el check de ejecución del bot", () => {
+  const pr = { account: VIEWER, repo: "acme/web", number: 1 };
+  const startedAt = "2026-12-14T14:30:37Z";
+  const after = Date.parse(startedAt) - 4000;
+  const failed = { ...checkRun("/review", "FAILURE"), startedAt };
+
+  test("Watch distingue el intento actual del anterior y respeta los flujos que solo esperan reviews", async () => {
+    const state = build(prNode({ head: { oid: HEAD_SHA, contexts: [failed] } }));
+    const waits = prWaits({ get: async () => state });
+    const args = { pr, after };
+    const outcomes: string[] = [];
+    signalPr((event) => {
+      const result = waits.botReviewOrFailure.match(event, args);
+      if (result) outcomes.push(result.outcome);
+    }, pr, state);
+    expect(outcomes).toEqual(["failed"]);
+    expect(await waits.botReview.probe(args)).toBeUndefined();
+    expect(await waits.botReviewOrFailure.probe({ pr, after: Date.parse(startedAt) + 1000 })).toBeUndefined();
+    state.bot = { ...state.bot, state: "findings", at: "2026-12-14T14:32:41Z" };
+    expect(await waits.botReviewOrFailure.probe(args)).toMatchObject({ outcome: "findings" });
+  });
+
+  test("un check ajeno o pendiente no dispara otro pedido", () => {
+    const contexts = [{ ...checkRun("tests", "FAILURE"), startedAt }, { ...checkRun("/review", "IN_PROGRESS"), startedAt }];
+    expect(build(prNode({ head: { oid: HEAD_SHA, contexts } })).bot.failedCheckStartedAt).toBeUndefined();
+  });
+});
 
 describe("el PR", () => {
   test("lo básico: clave, ramas, head y decisión de GitHub", () => {

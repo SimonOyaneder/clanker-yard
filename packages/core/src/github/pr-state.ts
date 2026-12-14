@@ -43,7 +43,7 @@ export function buildPrState(node: PrNode, { pack, viewer, hold = false, mergeAp
     reviewDecision: node.reviewDecision?.toLowerCase() as PrState["reviewDecision"] ?? "none",
     reviewers: reviewersOf(node, isHuman),
     approvers: approversOf(node, isHuman, viewer),
-    bot: botOf(node, pack),
+    bot: { ...botOf(node, pack), ...failedBotCheck(node, pack) },
     ci: ciOf(node, pack),
     threads: threadsOf(node, pack, isHuman, viewer),
     talk: talkOf(node, pack, isHuman, viewer),
@@ -117,6 +117,15 @@ function approversOf(node: PrNode, isHuman: IsHuman, viewer: string): string[] {
     else if (state === "CHANGES_REQUESTED" || state === "DISMISSED") approved.set(author.login, false);
   }
   return [...approved].flatMap(([login, yes]) => (yes ? [login] : [])).sort();
+}
+
+// Solo asociamos un check inequívoco con el nombre exacto del comando del pack.
+function failedBotCheck(node: PrNode, { reviewBot }: ResolvedPack) {
+  if (!reviewBot || node.head.oid !== node.headRefOid) return {};
+  const matches = node.head.contexts.filter((c) => c.__typename === "CheckRun" && c.name === reviewBot.request.body);
+  const check = matches[0];
+  if (matches.length !== 1 || check?.__typename !== "CheckRun" || check.status !== "COMPLETED" || check.conclusion !== "FAILURE") return {};
+  return check.startedAt ? { failedCheckStartedAt: check.startedAt } : {};
 }
 
 function botOf(node: PrNode, { reviewBot }: ResolvedPack): PrState["bot"] {

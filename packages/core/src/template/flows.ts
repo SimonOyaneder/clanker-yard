@@ -199,10 +199,29 @@ export const PR_FEEDBACK: FlowDef = {
     },
     "bot-wait": {
       type: "wait",
-      event: "pr.botReview",
+      event: "pr.botReviewOrFailure",
       args: { pr: "$run.params.pr", after: "$prev.requestedAt" },
       timeoutSec: 540,
-      on: { lgtm: "ci-wait", findings: "triage", timeout: { to: "ci-wait", note: "El bot no respondió" } },
+      on: {
+        lgtm: "ci-wait",
+        findings: "triage",
+        failed: { to: "bot-req", maxRounds: 2, exhausted: "bot-failed" },
+        timeout: { to: "ci-wait", note: "El bot no respondió" },
+      },
+    },
+    "bot-failed": {
+      type: "gate",
+      question: "El bot de review volvió a fallar sin responder. Se agotaron los dos reintentos automáticos.",
+      options: [
+        { id: "continue", label: "Ya lo resolví, revisar el CI" },
+        { id: "leave", label: "Lo reviso yo" },
+      ],
+      timeoutSec: 86_400,
+      default: "leave",
+      on: {
+        continue: "ci-wait",
+        leave: { to: "@done", note: "Falló el bot de review: lo revisa una persona" },
+      },
     },
     triage: {
       type: "agent",

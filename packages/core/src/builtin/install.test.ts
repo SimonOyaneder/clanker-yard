@@ -57,7 +57,7 @@ const ACTIONS = {
   "workspace.combinedBaseMerge": ["clean", "conflict", "error"],
   "pr.requestRebase": ["ok"],
 };
-const WAITS = { "pr.botReview": ["lgtm", "findings"], "pr.ci": ["ok", "fail"] };
+const WAITS = { "pr.botReviewOrFailure": ["lgtm", "findings", "failed"], "pr.ci": ["ok", "fail"] };
 
 function setup() {
   store = openStore({ path: ":memory:" });

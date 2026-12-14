@@ -115,6 +115,8 @@ export const PrState = z.object({
    * Sin bot en el pack siempre es `none`.
    */
   bot: z.object({
+    /** Inicio del check de ejecución fallido del bot en el head actual. */
+    failedCheckStartedAt: z.string().optional(),
     state: z.enum(["none", "lgtm", "findings"]),
     sha: z.string().optional(),
     reviewId: z.int().optional(),

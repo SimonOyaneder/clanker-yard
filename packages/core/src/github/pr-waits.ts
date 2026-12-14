@@ -35,7 +35,7 @@ export interface PrWaitsOptions {
 }
 
 /** Los tipos de evento que cierran estos waits: el `name` de cada uno. */
-const PR_EVENT_TYPES = ["pr.botReview", "pr.ci", "pr.merged"] as const;
+const PR_EVENT_TYPES = ["pr.botReview", "pr.botReviewOrFailure", "pr.ci", "pr.merged"] as const;
 
 /**
  * El hecho que Watch entrega a `flows.signal` cada vez que cambia el `PrState` de un PR: uno por tipo de
@@ -102,7 +102,8 @@ interface TriageItem {
  * - `pr.botReview { pr, after }`: `after` es `requestedAt` (ms) de `review.requestBot`; solo cuenta una
  *   review del bot posterior. `lgtm` (solo si la regla del pack lo da: ver `PrState.bot`) o `findings`
  *   con `items` para triage. Sin bot en el pack nunca resuelve: el flujo no lo espera porque
- *   `review.requestBot` da `none`.
+ *   `review.requestBot` da `none`. `pr.botReviewOrFailure` también da `failed` si no llegó la
+ *   review y falló una ejecución iniciada después del pedido, nunca la del intento anterior.
  * - `pr.ci { pr }`: `ok` con el CI verde, `fail` con `failures` apenas un check que cuenta falla (sin
  *   esperar a los pendientes). Con los checks pendientes sigue esperando. Cada falla trae `flaky: true` si
  *   el pack la declara flaky conocida. Un head sin ningún check que cuente (`ci.state === "none"`) también
@@ -114,20 +115,29 @@ interface TriageItem {
  */
 export function prWaits(prs: Pick<Prs, "get">, { headSeen, now = Date.now }: PrWaitsOptions = {}) {
   const prArgs = z.object({ pr: PrRef });
-  return {
-    botReview: prWait({
-      name: "pr.botReview",
+  // Las corridas ya iniciadas y los flujos propios esperan solo lgtm/findings.
+  const botWait = (name: "pr.botReview" | "pr.botReviewOrFailure") =>
+    prWait({
+      name,
       args: z.object({ pr: PrRef, after: z.number() }),
-      outcomes: ["lgtm", "findings"],
+      outcomes: name === "pr.botReview" ? ["lgtm", "findings"] : ["lgtm", "findings", "failed"],
       key: "botReview",
       prs,
       decide({ bot }, { after }) {
-        if (bot.state === "none" || bot.at === undefined || Date.parse(bot.at) <= after) return undefined;
+        if (bot.state === "none" || bot.at === undefined || Date.parse(bot.at) <= after) {
+          if (name === "pr.botReviewOrFailure" && bot.failedCheckStartedAt && Date.parse(bot.failedCheckStartedAt) > after) {
+            return { outcome: "failed" };
+          }
+          return undefined;
+        }
         if (bot.state === "lgtm") return { outcome: "lgtm", output: { sha: bot.sha, reviewId: bot.reviewId } };
         const items = bot.findings.map(({ id, path, line, text }): TriageItem => ({ id, kind: "bot", ...(path && { path }), ...(line && { line }), text }));
         return { outcome: "findings", output: { sha: bot.sha, reviewId: bot.reviewId, items } };
       },
-    }),
+    });
+  return {
+    botReview: botWait("pr.botReview"),
+    botReviewOrFailure: botWait("pr.botReviewOrFailure"),
     ci: prWait({
       name: "pr.ci",
       args: prArgs,
