@@ -262,6 +262,7 @@ export async function startCore(opts: StartCoreOptions): Promise<Core> {
   let reviewDelay = opts.incomingReview?.delayMinutes ?? 5;
   const enabledReviews = [...opts.incomingReview?.repos ?? []];
   const incoming = createIncomingReviews({ store, connections: opts.connections, repos, workspaces, dataDir, artifacts,
+    defs, chooseProfile: () => profiles.choose().profile,
     enabled: enabledReviews, delayMinutes: () => reviewDelay, references: opts.incomingReview?.references,
     prefix: (name) => packs.packFor({ githubOrg: name.split("/")[0] }).conventions.councilPrefix ?? "" });
   const stepBrief = createStepBriefs({ store, workspaces, briefs: createBriefs({ workspaces, artifacts }), artifacts, issues, learnings, trackers, projects });

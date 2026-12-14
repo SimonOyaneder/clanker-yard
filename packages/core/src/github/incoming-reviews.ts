@@ -3,7 +3,8 @@ import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
-import { ArtifactHash, type PrRef, type RunId } from "@clanker/api";
+import { ArtifactHash, Profile, type PrRef, type RunId } from "@clanker/api";
+import type { Defs } from "../defs/defs";
 import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Connections } from "../connections/connections";
@@ -36,7 +37,9 @@ const areas = {
   framework: "contratos del framework y compatibilidad de las versiones instaladas",
 };
 
-export function createIncomingReviews({ store, connections, repos, workspaces, dataDir, enabled, delayMinutes = () => 5, references: configured, artifacts, prefix, reportsDir }: {
+export function createIncomingReviews({ store, connections, repos, workspaces, dataDir, enabled, delayMinutes = () => 5, references: configured, artifacts, prefix, reportsDir, defs, chooseProfile }: {
+  defs: Pick<Defs, "resolve">;
+  chooseProfile: () => string | null;
   store: Store; connections: Pick<Connections, "githubClient">; repos: Pick<Repos, "byRemote" | "config">;
   workspaces: Pick<Workspaces, "fetch" | "fetchPr">; dataDir: string; enabled: string[];
   delayMinutes?: () => number;
@@ -64,7 +67,10 @@ export function createIncomingReviews({ store, connections, repos, workspaces, d
       if (row.account !== account || (row.draftId && row.draftId !== current.draft)) return;
       if (row.runId) return row.runId;
       if (!manual && row.dueAt > at) return;
-      const runId = flows.start("incoming-review", { type: "pr", id: `${name}#${number}:${requestId}` }, manual ? { manual: true } : {}, { by: manual ? "ui" : "watch", profile: "incoming-medio", tx });
+      const selected = chooseProfile();
+      const roles = selected ? Profile.safeParse(defs.resolve("profile", selected)?.body).data?.roles : undefined;
+      const profile = selected && roles?.["incoming-specialist"] && roles["incoming-lead"] ? selected : "incoming-medio";
+      const runId = flows.start("incoming-review", { type: "pr", id: `${name}#${number}:${requestId}` }, manual ? { manual: true } : {}, { by: manual ? "ui" : "watch", profile, tx });
       tx.db.update(requests).set({ runId, draftId: current.draft }).where(eq(requests.requestId, requestId)).run();
       return runId;
     });

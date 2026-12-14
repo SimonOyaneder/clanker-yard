@@ -19,6 +19,7 @@ En **Bandeja**, abre una decisión para ver el motivo, las opciones y, si hay pl
 - **Pedir cambios desde el PR:** conversar con un agente que prepara un borrador aparte y revisar su propuesta antes de aplicarla.
 - **Seguir las corridas:** ver en qué paso están, consultar su costo y responder decisiones desde la Bandeja.
 - **Adaptar el equipo:** editar flujos, roles y perfiles, y aprobar notas de los agentes para que se usen en futuras corridas.
+- **[Reviews entrantes](docs/incoming-review.md):** usan el balanceo global si el perfil elegido define los dos roles de review.
 
 ## Instalar y empezar
 

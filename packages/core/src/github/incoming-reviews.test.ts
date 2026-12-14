@@ -90,7 +90,9 @@ describe("review entrante desde Watch hasta el borrador", () => {
         writeFileSync(join(references, `${area}.md`), area.repeat(5000)); // las rúbricas no caben inline en un brief
       }
       const enabled = ["example/repo"];
+      let selected: string | null = null;
       const service = () => createIncomingReviews({ store: h.store, artifacts: h.artifacts, dataDir: h.home.dir, references, reportsDir: h.home.dir, enabled, repos,
+        defs: h.defs, chooseProfile: () => selected,
         connections: { githubClient: () => client }, workspaces: { fetch: async () => "ok", fetchPr: async () => "ok" } });
       incoming = service();
       h.flows.registerAction(incoming.snapshot);
@@ -101,6 +103,14 @@ describe("review entrante desde Watch hasta el borrador", () => {
       await service().poll("ana", 299_999, h.flows);
       const rows = () => h.store.db.select().from(incomingReviews).all();
       expect(rows()[0]?.runId).toBeNull();
+      const routed = scenario === "manual" || scenario === "new";
+      if (routed || scenario === "stale") {
+        selected = "alternativo";
+        h.defs.save({ kind: "profile", slug: selected, scope: "user", source: "ui", body: { roles: {
+          "incoming-specialist": { model: "sonnet", effort: "medium" },
+          ...(routed ? { "incoming-lead": { model: "opus", effort: "xhigh" } } : {}),
+        } } });
+      }
       if (scenario === "manual") {
         enabled.pop();
         const ref = { account: "ana", repo: "example/repo", number: 17 };
@@ -112,6 +122,7 @@ describe("review entrante desde Watch hasta el borrador", () => {
       const aborted = scenario === "withdrawn" || scenario === "discarded";
       expect(h.flows.getRun(run).steps.map((s) => [s.nodeId, s.outcome, s.error])).toContainEqual(["draft", aborted ? "gone" : "ok", null]);
       expect(h.calls).toHaveLength(scenario === "stale" ? 14 : 7);
+      expect(h.calls.slice(0, 7).map(c => c.spec?.model)).toEqual([...Array<string>(6).fill(routed ? "sonnet" : "opus"), "opus"]);
       expect(creates).toBe(existing ? 0 : 1);
       if (aborted || scenario === "empty") {
         expect(comments).toEqual(["comentario personal"]);
