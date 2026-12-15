@@ -300,8 +300,10 @@ export async function startCore(opts: StartCoreOptions): Promise<Core> {
     },
     { types: ["run.finished"] },
   );
-  // Un worktree cuyo PR terminó se archiva en cuanto nadie lo tiene: al soltarse el último lease (`pr.merged` y los
-  // cierres sin merge llegan por `onPrChange`), y a los 7 días se borra.
+  // Un worktree cuyo PR terminó se archiva en cuanto nadie lo tiene: al soltarse el último lease (los merges y cierres
+  // de GitHub llegan por `onPrChange`). Si se mergeó se borra en esa pasada; si se cerró sin merge, a los 7 días. Un
+  // PR que una cola de merge (bors) cerró llega primero como cierre y después, cuando Watch ve su contenido en la
+  // base, como `pr.merged`: esa pasada ya lo encuentra mergeado.
   const cleanup = startCleanup({ workspaces, scratch, errors: reporter, initialPass: false });
   const stopCleaningOnRelease = store.events.subscribe(
     ({ payload }) => {
@@ -309,6 +311,7 @@ export async function startCore(opts: StartCoreOptions): Promise<Core> {
     },
     { types: ["lease.released"] },
   );
+  const stopCleaningOnMerge = store.events.subscribe(() => cleanup.request(), { types: ["pr.merged"] });
   const prs = createPrs({ connections: opts.connections, packs, merge: createMergeScope({ store, repos, connections: opts.connections }) });
   const watchErrors = reporter.within("watch");
   const prEvents = createPrEvents({ store, repos, workspaces, errors: watchErrors });
@@ -534,6 +537,7 @@ export async function startCore(opts: StartCoreOptions): Promise<Core> {
       await Promise.all(reviewsClosing);
       stopRereading();
       stopCleaningOnRelease();
+      stopCleaningOnMerge();
       await cleanup.stop();
       await askpass.close();
     },

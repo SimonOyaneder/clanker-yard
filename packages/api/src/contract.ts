@@ -16,6 +16,7 @@ import {
   RepoId,
   RunId,
   StepRunId,
+  WorkspaceId,
 } from "./domain";
 import { Decision, DecisionFilter } from "./decisions";
 import { AgentOptions, AgentRuntimeId, Effort } from "./agents";
@@ -29,7 +30,7 @@ import { ClankerProject, InboxedIssue, NewProject, ProfileChoice, ProjectConfig,
 import { CachedPr, LocalCommitDiff, LocalPrDetail, LocalPrFile, LocalPrId, LocalPrMetadata, LocalPrPatch, LocalPrUpdate, PrCommitDiff, PrDetail, PrFilter, PrRef, PrState, RepublishInput, RepublishProgress, ReviewInboxRow } from "./prs";
 import { QueueEntry } from "./queue";
 import type { ContractMeta } from "./mcp";
-import { DetectedRepo, NewRepo, RecipeTestResult, Repo, RepoConfigSync, RepoOverview } from "./repos";
+import { DetectedRepo, NewRepo, RecipeTestResult, Repo, RepoConfigSync, RepoOverview, Worktree, WorktreeRemoval } from "./repos";
 import { Breaker, Lanes, LanesPatch, Run, RunDetail, RunFilter, StartRun, StepDetail, TranscriptPage, TranscriptQuery } from "./runs";
 import { CachedIssue, IssueFilter, NewLocalIssue, TrackerId, TrackerProject } from "./tracker";
 
@@ -848,6 +849,29 @@ const repos = {
       annotations: DESTRUCTIVE_IDEMPOTENT,
     },
   }).input(z.object({ repoId: RepoId })).output(RepoConfigSync),
+  /**
+   * Los worktrees que creó el core, por repo y branch, con el PR de cada branch y si se puede borrar ahora
+   * (`blocked`). Mira git en cada uno (cambios sin commitear, commits sin pushear), así que no es instantáneo.
+   */
+  worktrees: base.meta({
+    mcp: {
+      action: "list_worktrees",
+      description: "Lista los worktrees que creó el core, con su estado, el PR de su rama y, si no se pueden borrar ahora, el motivo (en uso por una corrida, cambios sin commitear o commits sin pushear).",
+      annotations: READ_ONLY,
+    },
+  }).output(z.array(Worktree)),
+  /**
+   * Borra los worktrees de `ids` aunque su PR siga abierto o nunca haya tenido uno: carpeta, branch local y fila. Se
+   * conserva (`kept`, con el motivo) el que una corrida tiene tomado o que perdería trabajo: cambios sin commitear,
+   * un rebase a medias o commits que el remoto no tiene. Un id que ya no existe vuelve como `missing`.
+   */
+  removeWorktrees: base.meta({
+    mcp: {
+      action: "remove_worktrees",
+      description: "Borra los worktrees indicados (carpeta, rama local y registro), aunque su PR siga abierto. Nunca borra uno en uso por una corrida ni uno con cambios sin commitear o commits sin pushear: esos vuelven como `kept` con el motivo.",
+      annotations: DESTRUCTIVE_IDEMPOTENT,
+    },
+  }).input(z.object({ ids: z.array(WorkspaceId).min(1).max(500) })).output(z.array(WorktreeRemoval)),
 };
 
 const packs = {

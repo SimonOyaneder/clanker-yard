@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { IssueId, LIVE_RUN_STATUSES, RepoId, type RunId } from "@clanker/api";
+import { IssueId, LIVE_RUN_STATUSES, RepoId, type RunId, type Worktree, type WorktreeRemoval, type WorkspaceId } from "@clanker/api";
 import { and, eq, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
 import * as z from "zod";
 import { githubUnauthorized } from "../breakers/breakers";
@@ -166,6 +166,16 @@ export interface Workspaces {
    * worktree falla, sigue con los demás y lanza un `AggregateError` al final.
    */
   cleanup(): Promise<CleanupResult>;
+  /**
+   * Los worktrees del core con el PR de su branch y, en `blocked`, por qué no se podrían borrar ahora: lo tiene una
+   * corrida, se está creando o perdería trabajo (lo mismo que conserva `cleanup`). Mira git en cada uno.
+   */
+  list(): Promise<Worktree[]>;
+  /**
+   * Borra a mano los worktrees de `ids` (carpeta, branch local y fila), también `idle` con su PR abierto o sin PR.
+   * Nunca uno que una corrida tiene o que perdería trabajo: ese vuelve `kept` con el motivo, y los demás siguen.
+   */
+  removeMany(ids: readonly WorkspaceId[]): Promise<WorktreeRemoval[]>;
   /** Lanza `StaleLeaseError` si `lease` ya no es el lease vigente del worktree. */
   validate(lease: WorkspaceRef): void;
   /**
@@ -407,7 +417,7 @@ export function createWorkspaces(opts: WorkspacesOptions): Workspaces {
     }
   }
 
-  const { cleanup } = createArchive({ store, repoConfig, now, withRepoLock });
+  const { cleanup, list, removeMany } = createArchive({ store, repoConfig, now, withRepoLock });
 
   function takeLease(db: Store["db"], id: string, runId: RunId) {
     const t = now();
@@ -1582,6 +1592,8 @@ export function createWorkspaces(opts: WorkspacesOptions): Workspaces {
     release,
     discard,
     cleanup,
+    list,
+    removeMany,
     handOver,
     reread,
     releaseHeldBy(runId) {

@@ -6,6 +6,9 @@ import type {
   Device,
   DeviceId,
   PendingPairing,
+  Worktree,
+  WorktreeRemoval,
+  WorkspaceId,
   ArtifactHash,
   Breaker,
   CachedIssue,
@@ -142,6 +145,10 @@ export interface AppData extends Partial<ChatData> {
   approvePairing(code: string): Promise<Device>
   /** Revoca un dispositivo: su llave deja de valer al instante. */
   revokeDevice(id: DeviceId): Promise<void>
+  /** Los worktrees que creó el core, con el PR de su branch y por qué no se podrían borrar (`blocked`). */
+  worktrees(): Promise<Worktree[]>
+  /** Borra los worktrees de `ids`; los que se conservan vuelven `kept` con el motivo. */
+  removeWorktrees(ids: WorkspaceId[]): Promise<WorktreeRemoval[]>
   /** Los circuit breakers abiertos: qué está en pausa y cuándo se vuelve a probar. */
   breakers(): Promise<Breaker[]>
   /** Prueba ya el breaker de `scope`: devuelve el breaker si sigue abierto, o `null` si se cerró. */

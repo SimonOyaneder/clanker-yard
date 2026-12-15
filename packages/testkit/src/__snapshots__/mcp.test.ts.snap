@@ -2455,6 +2455,47 @@ exports[`tools > lista las tools de lectura, las de escritura y las acciones, co
       "openWorldHint": false,
       "readOnlyHint": true,
     },
+    "description": "Lista los worktrees que creó el core, con su estado, el PR de su rama y, si no se pueden borrar ahora, el motivo (en uso por una corrida, cambios sin commitear o commits sin pushear).",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object",
+    },
+    "name": "list_worktrees",
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false,
+    },
+    "description": "Borra los worktrees indicados (carpeta, rama local y registro), aunque su PR siga abierto. Nunca borra uno en uso por una corrida ni uno con cambios sin commitear o commits sin pushear: esos vuelven como \`kept\` con el motivo.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "ids": {
+          "items": {
+            "pattern": "^ws_[0-9A-HJKMNP-TV-Z]{26}$",
+            "type": "string",
+          },
+          "maxItems": 500,
+          "minItems": 1,
+          "type": "array",
+        },
+      },
+      "required": [
+        "ids",
+      ],
+      "type": "object",
+    },
+    "name": "remove_worktrees",
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true,
+    },
     "description": "Lee el detalle de un paso por id (\`get\` de kind \`run\` lista los pasos): sesiones y reportes, referencias a artefactos y comandos con su salida y código de salida.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",

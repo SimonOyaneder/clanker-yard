@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { RunId, RepoId } from "@clanker/api";
+import type { RunId, RepoId, WorkspaceId } from "@clanker/api";
 import {
   ARCHIVE_TTL_MS,
   createConnections,
@@ -121,7 +121,7 @@ async function idleWorktreeWithPr(branch: string, work: (lease: WorkspaceLease) 
 }
 
 describe("archivar", () => {
-  test("un PR mergeado archiva el worktree idle; a los 7 días se borra con su branch y su fila", async () => {
+  test("un PR mergeado archiva el worktree idle y lo borra en la misma pasada, con su branch y su fila", async () => {
     const { lease, pr } = await idleWorktreeWithPr("one");
     const mine = origin.git("worktree", "add", join(dir, "user-wt"), "-b", "mine");
     expect(mine).toBeDefined();
@@ -131,17 +131,7 @@ describe("archivar", () => {
 
     pr.merge();
     await wake();
-    const mergedAt = clock;
-    expect(await workspaces.cleanup()).toEqual({ archived: 1, reopened: 0, removed: 0, kept: 0 });
-    expect(row("one")).toMatchObject({ state: "archived", archived_at: mergedAt });
-    expect(existsSync(lease.path)).toBe(true);
-
-    clock = mergedAt + ARCHIVE_TTL_MS - 1;
-    expect(await workspaces.cleanup()).toMatchObject({ removed: 0 });
-    expect(existsSync(lease.path)).toBe(true);
-
-    clock = mergedAt + ARCHIVE_TTL_MS;
-    expect(await workspaces.cleanup()).toEqual({ archived: 0, reopened: 0, removed: 1, kept: 0 });
+    expect(await workspaces.cleanup()).toEqual({ archived: 1, reopened: 0, removed: 1, kept: 0 });
     expect(row("one")).toBeUndefined();
     expect(existsSync(lease.path)).toBe(false);
     expect(origin.git("worktree", "list", "--porcelain")).not.toContain(lease.path);
@@ -149,6 +139,39 @@ describe("archivar", () => {
     // El worktree y la branch del usuario no son del sistema: ni se miran.
     expect(existsSync(join(dir, "user-wt"))).toBe(true);
     expect(origin.git("branch", "--list", "mine")).toContain("mine");
+  });
+
+  test("un PR cerrado sin merge archiva el worktree y lo borra a los 7 días", async () => {
+    const { lease } = await idleWorktreeWithPr("one");
+
+    setPrState("closed");
+    const closedAt = clock;
+    expect(await workspaces.cleanup()).toEqual({ archived: 1, reopened: 0, removed: 0, kept: 0 });
+    expect(row("one")).toMatchObject({ state: "archived", archived_at: closedAt });
+
+    clock = closedAt + ARCHIVE_TTL_MS - 1;
+    expect(await workspaces.cleanup()).toMatchObject({ removed: 0 });
+    expect(existsSync(lease.path)).toBe(true);
+
+    clock = closedAt + ARCHIVE_TTL_MS;
+    expect(await workspaces.cleanup()).toMatchObject({ removed: 1 });
+    expect(row("one")).toBeUndefined();
+    expect(existsSync(lease.path)).toBe(false);
+  });
+
+  test("un PR que una cola de merge (bors) cerró con su contenido ya en la base cuenta como mergeado", async () => {
+    const { lease } = await idleWorktreeWithPr("one");
+    // La cola pushea su propio squash a la base y cierra el PR: GitHub nunca lo da por mergeado.
+    origin.git("fetch", "origin");
+    origin.git("merge", "--squash", "origin/one");
+    origin.git("commit", "--message", "[Merged by Bors] - feat: one");
+    origin.git("push", "origin", "main");
+    origin.git("fetch", "origin");
+    setPrState("closed");
+
+    expect(await workspaces.cleanup()).toEqual({ archived: 1, reopened: 0, removed: 1, kept: 0 });
+    expect(row("one")).toBeUndefined();
+    expect(existsSync(lease.path)).toBe(false);
   });
 
   test("un PR cerrado sin merge también archiva; si se reabre, vuelve a idle y no se borra", async () => {
@@ -186,7 +209,7 @@ describe("archivar", () => {
     expect(row("one")?.state).toBe("idle");
   });
 
-  test("una corrida que tiene el worktree (viva o estacionada) lo conserva aunque el PR termine; al soltarlo se archiva", async () => {
+  test("una corrida que tiene el worktree (viva o estacionada) lo conserva aunque el PR termine; al soltarlo se archiva y se borra", async () => {
     const lease = await workspaces.acquire({ repo: repoId(), branch: "one", base: "main", runId: run });
     const pr = sim.openPr({ head: "one" });
     await wake();
@@ -201,11 +224,11 @@ describe("archivar", () => {
     expect(existsSync(lease.path)).toBe(true);
 
     workspaces.release(lease);
-    expect(await workspaces.cleanup()).toMatchObject({ archived: 1, removed: 0 });
-    expect(existsSync(lease.path)).toBe(true);
+    expect(await workspaces.cleanup()).toMatchObject({ archived: 1, removed: 1 });
+    expect(existsSync(lease.path)).toBe(false);
   });
 
-  test("al soltarse el worktree de un PR ya mergeado, la limpieza automática lo archiva", async () => {
+  test("al soltarse el worktree de un PR ya mergeado, la limpieza automática lo borra", async () => {
     cleaner = startCleanup({ workspaces, errors: createErrorReporter({ store }) });
     const lease = await workspaces.acquire({ repo: repoId(), branch: "one", base: "main", runId: run });
     const pr = sim.openPr({ head: "one" });
@@ -217,26 +240,26 @@ describe("archivar", () => {
     workspaces.release(lease);
     await cleaner.stop();
 
-    expect(row("one")?.state).toBe("archived");
+    expect(row("one")).toBeUndefined();
+    expect(existsSync(lease.path)).toBe(false);
   });
 });
 
 describe("no perder trabajo", () => {
-  /** El PR se mergea, se archiva y pasan los 7 días. */
-  async function expired(pr: { merge(): void }) {
-    pr.merge();
-    await wake();
+  /** El PR se cierra sin merge, se archiva y pasan los 7 días: la próxima pasada lo borraría. */
+  async function expired() {
+    setPrState("closed");
     await workspaces.cleanup();
     clock += ARCHIVE_TTL_MS;
   }
 
   test("con commits sin pushear no se borra, y se borra cuando ya no queda nada", async () => {
-    const { lease, pr } = await idleWorktreeWithPr("one", async (held) => {
+    const { lease } = await idleWorktreeWithPr("one", async (held) => {
       writeFileSync(join(held.path, "extra.txt"), "x\n");
       await workspaces.git(held, "add", "extra.txt");
       await workspaces.git(held, "commit", "--message", "feat: extra");
     });
-    await expired(pr);
+    await expired();
 
     expect(await workspaces.cleanup()).toEqual({ archived: 0, reopened: 0, removed: 0, kept: 1 });
     expect(row("one")?.state).toBe("archived");
@@ -249,8 +272,8 @@ describe("no perder trabajo", () => {
   });
 
   test("con cambios sin commitear o un archivo nuevo tampoco", async () => {
-    const { lease, pr } = await idleWorktreeWithPr("one");
-    await expired(pr);
+    const { lease } = await idleWorktreeWithPr("one");
+    await expired();
 
     writeFileSync(join(lease.path, "one.txt"), "editado\n");
     expect(await workspaces.cleanup()).toMatchObject({ removed: 0, kept: 1 });
@@ -262,12 +285,12 @@ describe("no perder trabajo", () => {
   });
 
   test("sin la carpeta, la branch local con commits sin pushear tampoco se borra", async () => {
-    const { lease, pr } = await idleWorktreeWithPr("one", async (held) => {
+    const { lease } = await idleWorktreeWithPr("one", async (held) => {
       writeFileSync(join(held.path, "extra.txt"), "x\n");
       await workspaces.git(held, "add", "extra.txt");
       await workspaces.git(held, "commit", "--message", "feat: extra");
     });
-    await expired(pr);
+    await expired();
     rmSync(lease.path, { recursive: true });
 
     expect(await workspaces.cleanup()).toMatchObject({ removed: 0, kept: 1 });
@@ -280,8 +303,8 @@ describe("no perder trabajo", () => {
   });
 
   test("un archivado que alguien vuelve a tomar no se borra, y sale de archived", async () => {
-    const { lease, pr } = await idleWorktreeWithPr("one");
-    await expired(pr);
+    const { lease } = await idleWorktreeWithPr("one");
+    await expired();
 
     const taken = await workspaces.acquire({ repo: repoId(), branch: "one", base: "main", runId: run });
     expect(taken.workspaceId).toBe(lease.workspaceId);
@@ -294,11 +317,7 @@ describe("no perder trabajo", () => {
   test("si git no puede borrarlo la fila vuelve y los demás siguen", async () => {
     const one = await idleWorktreeWithPr("one");
     const two = await idleWorktreeWithPr("two");
-    one.pr.merge();
-    two.pr.merge();
-    await wake();
-    await workspaces.cleanup();
-    clock += ARCHIVE_TTL_MS;
+    await expired();
     // Un archivo en el lugar del worktree: no hay estado que revisar ni nada que git pueda borrar.
     rmSync(one.lease.path, { recursive: true });
     writeFileSync(one.lease.path, "ya no es un worktree");
@@ -308,6 +327,67 @@ describe("no perder trabajo", () => {
     expect(row("one")?.state).toBe("archived");
     expect(row("two")).toBeUndefined();
     expect(existsSync(two.lease.path)).toBe(false);
+  });
+});
+
+describe("a mano", () => {
+  const idOf = (branch: string) => (store.db.$client.prepare("SELECT id FROM workspaces WHERE branch = ?").get(branch) as { id: WorkspaceId }).id;
+
+  test("list muestra cada worktree con su PR y por qué no se podría borrar", async () => {
+    await idleWorktreeWithPr("one");
+    const held = await workspaces.acquire({ repo: repoId(), branch: "two", base: "main", runId: run });
+    writeFileSync(join(held.path, "two.txt"), "editado\n");
+
+    const listed = await workspaces.list();
+
+    expect(listed).toEqual([
+      expect.objectContaining({ repo: "secret-project", branch: "one", state: "idle", runId: null, pr: { number: expect.any(Number), state: "open" }, blocked: null }),
+      expect.objectContaining({ branch: "two", state: "leased", runId: run, pr: null, blocked: "lo tiene una corrida" }),
+    ]);
+    workspaces.release(held);
+    expect((await workspaces.list()).find((w) => w.branch === "two")?.blocked).toBe("tiene cambios sin commitear");
+  });
+
+  test("removeMany borra aunque el PR siga abierto, y conserva lo que está en uso o perdería trabajo", async () => {
+    const one = await idleWorktreeWithPr("one");
+    const two = await idleWorktreeWithPr("two");
+    writeFileSync(join(two.lease.path, "two.txt"), "editado\n");
+    const held = await workspaces.acquire({ repo: repoId(), branch: "three", base: "main", runId: run });
+    const gone = newId("ws") as WorkspaceId;
+    const ids = { one: idOf("one"), two: idOf("two"), three: idOf("three") };
+
+    expect(await workspaces.removeMany([ids.one, ids.two, ids.three, gone])).toEqual([
+      { id: ids.one, outcome: "removed", reason: null },
+      { id: ids.two, outcome: "kept", reason: "tiene cambios sin commitear" },
+      { id: ids.three, outcome: "kept", reason: "lo tiene una corrida" },
+      { id: gone, outcome: "missing", reason: null },
+    ]);
+    expect(row("one")).toBeUndefined();
+    expect(existsSync(one.lease.path)).toBe(false);
+    expect(origin.git("branch", "--list", "one")).toBe("");
+    expect(existsSync(two.lease.path)).toBe(true);
+    expect(existsSync(held.path)).toBe(true);
+    workspaces.release(held);
+  });
+
+  test("sin PR: se borra si no tiene commits propios, y no si tiene commits sin pushear", async () => {
+    workspaces.release(await workspaces.acquire({ repo: repoId(), branch: "empty", base: "main", runId: run }));
+    workspaces.release(
+      await workspaces.acquire({ repo: repoId(), branch: "local-only", base: "main", runId: run }).then(async (lease) => {
+        writeFileSync(join(lease.path, "extra.txt"), "x\n");
+        await workspaces.git(lease, "add", "extra.txt");
+        await workspaces.git(lease, "commit", "--message", "feat: extra");
+        return lease;
+      }),
+    );
+
+    const ids = [idOf("empty"), idOf("local-only")];
+    expect(await workspaces.removeMany(ids)).toEqual([
+      expect.objectContaining({ outcome: "removed" }),
+      expect.objectContaining({ outcome: "kept", reason: "tiene commits sin pushear" }),
+    ]);
+    expect(row("empty")).toBeUndefined();
+    expect(row("local-only")?.state).toBe("idle");
   });
 });
 

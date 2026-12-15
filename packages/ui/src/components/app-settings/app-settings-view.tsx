@@ -10,6 +10,7 @@ import { DEFAULTS_FIELD_LABELS, type DefaultsDraft, defaultsPatch, defaultsProbl
 import { undoable } from "@/lib/undoable"
 import { PageLoadError } from "@/components/page-load-error"
 import { ConnectionSection, DevicesSection } from "@/components/app-settings/devices-section"
+import { WorktreesSection } from "@/components/app-settings/worktrees-section"
 import { useHost } from "@/host"
 
 const NAV: SettingsNavItem[] = [
@@ -18,6 +19,7 @@ const NAV: SettingsNavItem[] = [
   { id: "packs", label: "Packs" },
   { id: "defaults", label: "Proyectos nuevos" },
   { id: "profile-routing", label: "Balanceo de perfiles" },
+  { id: "worktrees", label: "Worktrees" },
   { id: "advanced", label: "Avanzado" },
 ]
 
@@ -114,6 +116,7 @@ function AppSettingsForm({ lanes, packs, repos, defaults, flows, profiles, info,
           <PacksSection packs={packs} repos={repos} onChanged={onChanged} />
           <DefaultsSection draft={draft} update={update} problems={problems} flows={flows} profiles={profiles} />
           <ProfileRoutingSection draft={draft} update={update} problems={problems} profiles={profiles} />
+          <WorktreesSection />
           <AdvancedSection info={info} />
 
           {edit ? (

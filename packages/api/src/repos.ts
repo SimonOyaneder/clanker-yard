@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { RepoId } from "./domain";
+import { RepoId, RunId, WorkspaceId } from "./domain";
 
 /** `owner/name` del remoto en GitHub. */
 export const RepoRemote = z.string().regex(/^[^/\s]+\/[^/\s]+$/, "debe ser `owner/name`");
@@ -89,3 +89,33 @@ export const RepoConfigSync = z.object({
   errors: z.array(z.object({ file: z.string(), message: z.string() })),
 });
 export type RepoConfigSync = z.infer<typeof RepoConfigSync>;
+
+/**
+ * Un worktree que el core creó para una branch (`docs/design.html#d-ops`, estados del worktree), con el último PR
+ * de su branch y si se puede borrar a mano ahora.
+ */
+export const Worktree = z.object({
+  id: WorkspaceId,
+  repoId: RepoId,
+  repo: z.string(),
+  branch: z.string(),
+  path: z.string(),
+  state: z.enum(["creating", "leased", "idle", "archived"]),
+  /** La corrida que lo tiene tomado, también estacionada. */
+  runId: RunId.nullable(),
+  /** Desde cuándo está `archived`. */
+  archivedAt: z.int().nullable(),
+  /** El PR de la branch que manda (uno abierto o local si lo hay; si no, el último); `null` si nunca tuvo. */
+  pr: z.object({ number: z.int().nullable(), state: z.enum(["open", "closed", "merged", "local"]) }).nullable(),
+  /** Por qué no se puede borrar ahora (en uso, cambios sin commitear, commits sin pushear); `null` si se puede. */
+  blocked: z.string().nullable(),
+});
+export type Worktree = z.infer<typeof Worktree>;
+
+/** Cómo terminó el pedido de borrar un worktree: `kept` lleva el motivo; `missing` es que ya no existía. */
+export const WorktreeRemoval = z.object({
+  id: WorkspaceId,
+  outcome: z.enum(["removed", "kept", "missing"]),
+  reason: z.string().nullable(),
+});
+export type WorktreeRemoval = z.infer<typeof WorktreeRemoval>;
