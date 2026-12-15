@@ -6,9 +6,9 @@ import type { Repos } from "../repos/repos";
 import type { Workspaces } from "../workspaces/workspaces";
 import { approvalEpoch, emitOnce, lastEvaluatedHead, markHead, recordMarks, type PrEventInput } from "../github/marks";
 import type { ErrorReporter } from "../errors/reporter";
-import { closedPrsWithLiveChildren, openPrsWithDetail, prRefOf } from "../github/pr-rows";
+import { closedPrsWithLiveChildren, hasLiveConflictFlow, openPrsWithDetail, prRefOf } from "../github/pr-rows";
 import { and, eq, inArray } from "drizzle-orm";
-import { combinedBases, pullRequests, workspaces as workspacesTable } from "../store/schema";
+import { combinedBases, pullRequests, watchMarks, workspaces as workspacesTable } from "../store/schema";
 import { landedCommit } from "../github/landed";
 
 // Los eventos de Watch (`docs/design.html#d-ops`, "Watch: eventos y qué disparan"): de lo que cambió en un
@@ -94,6 +94,9 @@ export function createPrEvents({ store, repos, workspaces, errors, now = Date.no
         const input = { ...fact, payload: (fresh: string[]) => ({ repo: ref.repo, number: ref.number, ...fact.payload(fresh) }) };
         // Un humano que habla en un draft no avisa, ni siquiera en la primera lectura: sus marcas esperan a que salga de draft y entonces se suelta todo lo dicho.
         if (state.state === "draft" && fact.type === "pr.human") continue;
+        // start devolvería la corrida viva y consumiríamos el único aviso de esta punta. El resto de los hechos
+        // (en particular CI y review) sí debe llegar ahora para que esa corrida pueda terminar.
+        if (fact.type === "pr.conflict" && row.owned && hasLiveConflictFlow(tx.db, row.id)) continue;
         // La primera vez que se ve un PR se siembra callado lo que ya pasó (los hechos sin `emitOnFirstRead`); lo que sigue pendiente se emite.
         if (known === undefined && !fact.emitOnFirstRead) recordMarks(tx, row.id, fact.type, fact.keys, at);
         else emitOnce(tx, row, input, at);
@@ -163,7 +166,14 @@ export function createPrEvents({ store, repos, workspaces, errors, now = Date.no
       for (const row of rows) {
         const { detail } = row;
         const ref = prRefOf(repos, row);
-        if (!detail || !ref || lastEvaluatedHead(store.db, row.id) === detail.headSha) continue;
+        if (!detail || !ref) continue;
+        if (lastEvaluatedHead(store.db, row.id) === detail.headSha) {
+          // Un conflicto sin marca queda pendiente incluso tras un reinicio. Solo importa la punta vigente.
+          if (!row.owned || detail.mergeable !== "conflict" || detail.baseRef !== repos.config(row.repoId).defaultBranch) continue;
+          const marked = store.db.select({ id: watchMarks.id }).from(watchMarks)
+            .where(and(eq(watchMarks.prId, row.id), eq(watchMarks.kind, "pr.conflict"), eq(watchMarks.key, detail.headSha))).get();
+          if (marked || hasLiveConflictFlow(store.db, row.id)) continue;
+        }
         enqueue(`events ${ref.repo}#${ref.number}`, () => evaluate(row, ref, detail, at));
       }
       // Los PRs del sistema que se cerraron con hijos vivos y nadie revisó si una cola los mergeó (por ejemplo, cerrados

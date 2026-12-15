@@ -12,6 +12,8 @@ En la web puedes copiar la URL para abrir la misma vista en otra pestaña o en o
 
 En **De issue a PR**, si aceptas publicar un borrador con hallazgos pendientes, Yard recuerda tu decisión durante esa corrida. Tras un rebase solo te pregunta por hallazgos nuevos o que subieron de amarillo a rojo. Los checks fallidos se deciden aparte.
 
+Si aparece otro conflicto en un commit nuevo mientras Yard termina el rebase anterior, Yard espera a que termine la corrida y vuelve a revisar el último commit. Solo inicia otro rebase si sigue en conflicto con la rama por defecto. Cada commit se anuncia una sola vez.
+
 Si el check del bot se llama igual que el comando de review y falla sin responder, Yard vuelve a pedir la review hasta dos veces por flujo de feedback. Si sigue fallando, te avisa en la Bandeja.
 
 En **Bandeja**, abre una decisión para ver el motivo, las opciones y, si hay plazo, qué ocurre si no respondes. Un flujo puede indicar `contextFrom` en un `gate` para mostrar el diagnóstico de otro nodo de la misma corrida en vez del paso inmediatamente anterior. Las notas que no requieren respuesta se leen en la corrida y en el PR.

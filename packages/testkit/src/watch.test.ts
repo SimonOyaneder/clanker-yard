@@ -929,6 +929,36 @@ describe("dispara flujos", () => {
     await vi.waitFor(() => expect(restacked).toEqual([{ pr: ref(pr.number), prId, from, to }]), WAIT);
   });
 
+  test.each([true, false])("al terminar el rebase retoma solo el conflicto vigente de la punta nueva (sigue en conflicto: %s)", async (stillConflicts) => {
+    push("one", "feat: one edits a", { "a.txt": "one\n" });
+    const pr = sim.openPr({ head: "one" });
+    await wake();
+    own(pr.number);
+    push("main", "feat: main edits a", { "a.txt": "main\n" });
+    pr.setDraft(true);
+    await wake(31 * SECOND);
+    await vi.waitFor(() => expect(started).toEqual(["work"]), WAIT);
+
+    push("one", "feat: another edit", { "a.txt": "new\n" });
+    await wake(31 * SECOND);
+    await wake(21 * SECOND);
+    expect(cache.list()[0]?.state?.mergeable).toBe("conflict");
+    expect(emitted("pr.conflict")).toHaveLength(1);
+    if (!stillConflicts) {
+      push("one", "fix: take main", { "a.txt": "main\n" });
+      await wake(31 * SECOND);
+      await wake(21 * SECOND);
+    }
+    release();
+    await vi.waitFor(() => expect(runsOf("rebase")[0]?.status).toBe("done"), WAIT);
+    await wake();
+    const expected = stillConflicts ? 2 : 1;
+    await vi.waitFor(() => expect(started).toHaveLength(expected), WAIT);
+    await wake(31 * SECOND);
+    expect(runsOf("rebase")).toHaveLength(expected);
+    expect(emitted("pr.conflict")).toHaveLength(expected);
+  });
+
   test("un conflicto arranca el flujo de rebase, salvo que el PR tenga threads de council", async () => {
     push("one", "feat: one edits a", { "a.txt": "one\n" });
     push("two", "feat: two edits a", { "a.txt": "two\n" });
