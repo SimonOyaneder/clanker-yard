@@ -31,6 +31,7 @@ const project = ClankerProject.parse({
   status: "active",
   flowParams: {},
   maxCostUsd: null,
+  profileRouting: null,
 });
 const issue = CachedIssue.parse({
   id: issueId,
