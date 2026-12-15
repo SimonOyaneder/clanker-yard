@@ -10,6 +10,7 @@ import { prsApplyLocal, prsEditLocal, prsListLocal, prsPublishLocal, prsShowLoca
 import { rpcCommands } from "./rpc";
 import { runsGet, runsStart } from "./runs";
 import { status } from "./status";
+import { worktreesClean, worktreesList } from "./worktrees";
 
 const commands: Record<string, Command> = {
   status,
@@ -28,6 +29,8 @@ const commands: Record<string, Command> = {
   "prs republish": prsRepublish,
   "devices list": devicesList,
   "devices revoke": devicesRevoke,
+  "worktrees list": worktreesList,
+  "worktrees clean": worktreesClean,
   mcp,
 };
 

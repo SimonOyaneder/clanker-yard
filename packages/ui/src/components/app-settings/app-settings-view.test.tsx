@@ -57,7 +57,7 @@ test("cada sección dice en una línea para qué sirve, y el pack se explica sin
   }
   expect(within(screen.getByRole("region", { name: "Packs" })).getByText(/reglas y convenciones de tu organización: bot de review, CI, estilo de PRs/)).toBeTruthy()
   const nav = screen.getByRole("navigation", { name: "Secciones de Ajustes" })
-  expect(within(nav).getAllByRole("button").map((b) => b.textContent)).toEqual(["Carriles", "Reviews automáticas", "Packs", "Proyectos nuevos", "Balanceo de perfiles", "Avanzado"])
+  expect(within(nav).getAllByRole("button").map((b) => b.textContent)).toEqual(["Carriles", "Reviews automáticas", "Packs", "Proyectos nuevos", "Balanceo de perfiles", "Worktrees", "Avanzado"])
 })
 
 test("los carriles usan el mismo control que Operación y cambian la capacidad al instante", async () => {

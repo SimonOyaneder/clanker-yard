@@ -28,6 +28,8 @@ export const ChatId = prefixedId("chat");
 export type ChatId = z.infer<typeof ChatId>;
 export const DeviceId = prefixedId("dvc");
 export type DeviceId = z.infer<typeof DeviceId>;
+export const WorkspaceId = prefixedId("ws");
+export type WorkspaceId = z.infer<typeof WorkspaceId>;
 
 /** SHA-256 del contenido en hex: la identidad de un artefacto. */
 export const ArtifactHash = z

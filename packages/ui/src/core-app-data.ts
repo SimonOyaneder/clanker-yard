@@ -100,6 +100,8 @@ export function createCoreAppData(client: CoreClient): AppData {
     revokeDevice: async (id) => {
       await client.devices.revoke({ id })
     },
+    worktrees: () => client.repos.worktrees(),
+    removeWorktrees: (ids) => client.repos.removeWorktrees({ ids }),
     breakers: () => client.system.breakers(),
     retryBreaker: (scope) => client.system.retryBreaker({ scope }),
     reviewInbox: (refresh) => client.prs.inbox({ refresh }),

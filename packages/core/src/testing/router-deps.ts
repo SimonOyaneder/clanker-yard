@@ -93,6 +93,8 @@ export function apiDeps(
     workspaces: {
       fetch: () => Promise.reject(new Error("este test no trae commits del remoto")),
       fetchPr: () => Promise.reject(new Error("este test no trae commits del PR")),
+      list: () => Promise.resolve([]),
+      removeMany: (ids) => Promise.resolve(ids.map((id) => ({ id, outcome: "missing" as const, reason: null }))),
     },
     repoConfigSync: createRepoConfigSyncer({ defs, flows, repos }),
     // Sin remoto ni cuenta de GitHub: este core de pruebas no exporta.

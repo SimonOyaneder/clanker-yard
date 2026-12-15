@@ -1,4 +1,4 @@
-import { type Breaker, type CachedIssue, type CachedPr, type ChatId, type ClankerProject, type ClaudeStatus, type CodexStatus, type Connection, type Decision, type DefChange, type DefIssue, type DefRecord, type Event, FlowDef, type IssueId, type Lanes, type Learning, type LearningPatch, type NewLearning, type PackInfo, Profile, type PrRef, ProjectConfig, type ProjectDefaults, type ProjectId, type QueueEntry, type Repo, Role, Run, type RunDetail, type Step } from "@clanker/api"
+import { type Breaker, type CachedIssue, type CachedPr, type ChatId, type ClankerProject, type ClaudeStatus, type CodexStatus, type Connection, type Decision, type DefChange, type DefIssue, type DefRecord, type Event, FlowDef, type IssueId, type Lanes, type Learning, type LearningPatch, type NewLearning, type PackInfo, Profile, type PrRef, ProjectConfig, type ProjectDefaults, type ProjectId, type QueueEntry, type Repo, Role, Run, type RunDetail, type Step, type Worktree } from "@clanker/api"
 import type { AppData, ChatData, RepoRow } from "@/app-data"
 import { seedPrChats, type SeedPrChat } from "@/demo/seed-chats"
 import { SEED_REBASE, SEED_TECHLEAD } from "@/demo/seed-flows"
@@ -425,6 +425,13 @@ export function createMemoryAppData(now = Date.now()): AppData & ChatData {
   // Los topes por defecto del core: dev 4, mantenimiento 2.
   const capacities = { dev: 4, maintenance: 2 }
   const defaults: ProjectDefaults = { defaultFlowId: null, defaultProfileId: null, profileRouting: null, parallel: 1, maxCostUsd: null }
+  // Worktrees de ejemplo: uno terminado que se puede borrar, uno terminado con trabajo sin pushear y uno con su PR abierto.
+  const demoRepo = "repo_01JD00000000000000000000R1" as const
+  let worktreesStore: Worktree[] = [
+    { id: "ws_01JD00000000000000000000W1", repoId: demoRepo, repo: "pacioli", branch: "ba-9198-host-interfaces", path: "/datos/worktrees/pacioli/ba-9198-host-interfaces", state: "archived", runId: null, archivedAt: Date.UTC(2026, 11, 10), pr: { number: 4612, state: "merged" }, blocked: null },
+    { id: "ws_01JD00000000000000000000W2", repoId: demoRepo, repo: "pacioli", branch: "ba-9214-desacoplar-spei", path: "/datos/worktrees/pacioli/ba-9214-desacoplar-spei", state: "archived", runId: null, archivedAt: Date.UTC(2026, 11, 11), pr: { number: 4620, state: "closed" }, blocked: "tiene commits sin pushear" },
+    { id: "ws_01JD00000000000000000000W3", repoId: demoRepo, repo: "pacioli", branch: "ba-10084-evitar-recrear-cuentas", path: "/datos/worktrees/pacioli/ba-10084-evitar-recrear-cuentas", state: "idle", runId: null, archivedAt: null, pr: { number: 4701, state: "open" }, blocked: null },
+  ]
   let packsStore: PackInfo[] = [{ id: "base", version: 2, origin: "factory", activate: { githubOrgs: ["base-org"], trackerWorkspaces: ["base"] } }]
   const lanesNow = (): Lanes => {
     const holding = (lane: Run["lane"]) => runs.filter((r) => r.lane === lane && (r.status === "running" || r.status === "waiting" || r.status === "paused")).length
@@ -746,6 +753,15 @@ export function createMemoryAppData(now = Date.now()): AppData & ChatData {
     revokeDevice: async (id) => {
       throw new Error(`No hay un dispositivo ${id}.`)
     },
+    worktrees: async () => worktreesStore.map((w) => ({ ...w })),
+    removeWorktrees: async (ids) =>
+      ids.map((id) => {
+        const found = worktreesStore.find((w) => w.id === id)
+        if (!found) return { id, outcome: "missing" as const, reason: null }
+        if (found.blocked !== null) return { id, outcome: "kept" as const, reason: found.blocked }
+        worktreesStore = worktreesStore.filter((w) => w.id !== id)
+        return { id, outcome: "removed" as const, reason: null }
+      }),
     breakers: async () => breakers.map((b) => ({ ...b })),
     retryBreaker: async (scope) => {
       const at = breakers.findIndex((b) => b.scope === scope)

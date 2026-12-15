@@ -98,7 +98,7 @@ export interface RouterDeps {
   reviewDelay?: () => number;
   setReviewDelay?: (minutes: number) => void;
   setReviewEnabled?: (remote: string, enabled: boolean) => void;
-  workspaces: Pick<Workspaces, "fetch" | "fetchPr">;
+  workspaces: Pick<Workspaces, "fetch" | "fetchPr" | "list" | "removeMany">;
   artifacts: Artifacts;
   decisions: Decisions;
   learnings: Learnings;
@@ -385,6 +385,8 @@ export function createRouter(deps: RouterDeps) {
         recipeTester.test(input.repoId, context.origin),
       ),
       syncConfig: os.repos.syncConfig.handler(({ input }) => deps.repoConfigSync.sync(input.repoId)),
+      worktrees: os.repos.worktrees.handler(() => deps.workspaces.list()),
+      removeWorktrees: os.repos.removeWorktrees.handler(({ input }) => deps.workspaces.removeMany(input.ids)),
     },
     runs: {
       list: os.runs.list.handler(({ input }) => flows.listRuns(input)),

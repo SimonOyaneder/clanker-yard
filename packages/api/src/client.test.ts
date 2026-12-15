@@ -230,6 +230,8 @@ const router = os.router({
     syncConfig: os.repos.syncConfig.handler(() => {
       throw new Error("no se usa en este test");
     }),
+    worktrees: os.repos.worktrees.handler(() => []),
+    removeWorktrees: os.repos.removeWorktrees.handler(() => []),
   },
   runs: {
     list: os.runs.list.handler(() => []),
