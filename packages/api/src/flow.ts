@@ -154,6 +154,11 @@ export const Node = z.discriminatedUnion("type", [
   FlowNode,
 ]);
 export type Node = z.infer<typeof Node>;
+
+/** Forzar no produce output: saltarse attach dejaría al siguiente paso sin workspace ni lease. */
+export function canForceOutcome(node: Node): boolean {
+  return node.type === "wait" || (node.type === "action" && node.action !== "workspace.attach");
+}
 export type BranchNode = z.infer<typeof BranchNode>;
 
 export const FLOW_TRIGGERS = [

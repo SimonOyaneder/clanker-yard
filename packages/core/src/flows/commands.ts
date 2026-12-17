@@ -219,6 +219,7 @@ export function createRunCommands({
   function forceStep(tx: Tx, job: Job, outcome: string, by: Origin): Commanded {
     const { run, step, node } = job;
     if (!forceable(node)) {
+      if (node.type === "action") throw new RunCommandError(`No se puede saltar ${node.action}: reintenta el paso para tomar el workspace.`);
       throw new RunCommandError(`Solo se fuerza el resultado de un paso action o wait (nunca el de un agente): "${step.nodeId}" es un ${node.type}.`);
     }
     if (job.parallel) {

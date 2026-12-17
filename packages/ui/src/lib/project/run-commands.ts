@@ -1,4 +1,4 @@
-import type { RunDetail, RunStatus, Step } from "@clanker/api"
+import { canForceOutcome, type RunDetail, type RunStatus, type Step } from "@clanker/api"
 import type { GraphNodeKind, GraphShape } from "@/lib/run-graph"
 
 // Qué se le puede pedir a una corrida y a cada uno de sus pasos según su estado: los mismos casos que el
@@ -57,12 +57,12 @@ export function stepCaps(run: Pick<RunDetail, "status" | "steps" | "flowDef">, s
   const waitingForPerson = run.status === "parked" && step.status === "failed" && here
   const agent = node.kind === "agent"
   const open = OPEN.includes(step.status) && run.status !== "parked"
-  const declared = run.flowDef.nodes[nodeId]?.on
+  const definition = run.flowDef.nodes[nodeId]
   return {
     retry: branch ? null : OPEN.includes(step.status) || step.status === "failed" || (step.status === "canceled" && here) ? "este" : "desde",
     interrupt: agent && inFlight && (run.status === "running" || run.status === "paused"),
     steer: agent && (inFlight || step.status === "pending" || waitingForPerson),
-    force: !branch && (node.kind === "action" || node.kind === "wait") && (open || waitingForPerson) ? Object.keys(declared ?? {}) : [],
+    force: !branch && definition && canForceOutcome(definition) && (open || waitingForPerson) ? Object.keys(definition.on ?? {}) : [],
   }
 }
 

@@ -43,10 +43,7 @@ export const REOPENED: Record<string, { notice?: string; resume: "unfinished" | 
 /** Prefijo de la opción de un `needs_human` que sigue el edge de un outcome sin ejecutar el paso: `force:ok`. */
 export const FORCE = "force:";
 
-/** Si una persona puede forzar el outcome del nodo: solo action y wait, nunca un agente (decisión #44). */
-export function forceable(node: Node): boolean {
-  return node.type === "action" || node.type === "wait";
-}
+export { canForceOutcome as forceable } from "@clanker/api";
 /**
  * Sufijo de `retry` y `continue` en una decisión de `needs_human`: antes de seguir, la corrida toma la versión
  * vigente de su perfil en vez de la que fijó al empezar (así un tope por rol que la persona subió vale ya).

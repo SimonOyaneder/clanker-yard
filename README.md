@@ -10,6 +10,8 @@ En la web puedes copiar la URL para abrir la misma vista en otra pestaña o en o
 2. **Yard toma una issue** y la trabaja en una copia aislada del repo (*worktree*). El flujo incluido, **De issue a PR**, planifica, implementa, corre los checks de la [receta del repo](.clanker/recipe.json) y revisa los cambios con cuatro agentes en paralelo.
 3. **Recibes un PR para revisar.** Yard arma los commits, abre el PR en draft y sigue la CI y el feedback del bot de review, si lo configuraste. Si el flujo necesita tu criterio, solo esa corrida espera en la Bandeja.
 
+Si la Bandeja avisa que la rama remota se reescribió y quedaron cambios sin commit, elige **Reintentar el paso**. Si la punta local es la última publicada, Yard respalda los cambios y archivos nuevos no ignorados antes de retomar la rama remota. El respaldo queda en `refs/clanker/uncommitted/<rama>` (el último) y `refs/clanker/snapshots/<sha>` (cada copia). Si el index tenía una versión distinta, queda en el segundo padre del respaldo. Si hay commits locales sin publicar, Yard se detiene.
+
 En **De issue a PR**, si aceptas publicar un borrador con hallazgos pendientes, Yard recuerda tu decisión durante esa corrida. Tras un rebase solo te pregunta por hallazgos nuevos o que subieron de amarillo a rojo. Los checks fallidos se deciden aparte.
 
 Si aparece otro conflicto en un commit nuevo mientras Yard termina el rebase anterior, Yard espera a que termine la corrida y vuelve a revisar el último commit. Solo inicia otro rebase si sigue en conflicto con la rama por defecto. Cada commit se anuncia una sola vez.

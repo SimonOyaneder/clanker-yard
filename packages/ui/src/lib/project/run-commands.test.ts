@@ -62,6 +62,12 @@ describe("runCaps", () => {
 })
 
 describe("stepCaps", () => {
+  test("retomar un workspace permite reintentar pero no inventar el resultado", () => {
+    const run = runOf("parked", [step("check", "failed")], "needs_human")
+    run.flowDef = FlowDef.parse({ ...flowDef, nodes: { ...flowDef.nodes, check: { ...flowDef.nodes.check, action: "workspace.attach" } } })
+    expect(caps(run, "check")).toMatchObject({ retry: "este", force: [] })
+  })
+
   test("un agente en curso se reintenta, se interrumpe y recibe mensajes, pero no se fuerza", () => {
     expect(caps(runOf("running", [step("plan", "running")]), "plan")).toEqual({ retry: "este", interrupt: true, steer: true, force: [] })
   })

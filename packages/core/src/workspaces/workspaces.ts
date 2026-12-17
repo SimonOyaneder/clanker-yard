@@ -106,10 +106,9 @@ export interface Workspaces {
    * Retoma el PR ya publicado de `branch`: trae el remoto, toma el lease (creando el worktree desde la
    * branch remota si no existe) y avanza la branch local a la punta de `origin/<branch>` con un
    * fast-forward, que pasa a ser el `remote_sha`. Un rebase detenido que dejó otra corrida se aborta antes.
-   * Si otro reescribió la branch en el remoto (rebase o force push) y la local es lo último que pusheamos, sin
-   * cambios sin commitear, se adopta la punta del remoto (`remoteRewritten`). Lanza `AttachError` si la branch
-   * no está en el remoto, si la local tiene commits que el remoto no o si el remoto se reescribió y adoptarlo
-   * perdería trabajo de la local: sin lease en ese caso.
+   * Si otro reescribió la branch y la local es lo último que pusheamos, respalda los cambios sin commit
+   * y adopta la punta del remoto (`remoteRewritten`). Sin branch remota o con commits locales sin publicar
+   * lanza `AttachError` y no conserva el lease.
    */
   attach(request: AcquireRequest): Promise<WorkspaceLease & { fastForwarded: boolean; remoteRewritten: boolean }>;
   /**
@@ -1053,14 +1052,21 @@ export function createWorkspaces(opts: WorkspacesOptions): Workspaces {
 
   /**
    * Antes de reescribir una branch ya pusheada: lo que haya sin commitear (también archivos nuevos que no ignora
-   * `.gitignore`) se guarda como un commit sobre `HEAD` en `refs/clanker/uncommitted/<branch>` (el último pisa al
-   * anterior) y el worktree queda limpio. Lo pusheado es lo que cuenta: esos cambios son restos de otra herramienta
+   * `.gitignore`) se guarda como un commit sobre `HEAD` en `refs/clanker/snapshots/<sha>` y el último también
+   * en `refs/clanker/uncommitted/<branch>`. Lo pusheado es lo que cuenta: esos cambios son restos de otra herramienta
    * o de una corrida cortada, y frenar el rebase por ellos dejaba el PR en conflicto.
    */
   async function setAsideUncommitted(lease: WorkspaceRef, branch: string, doing: string): Promise<void> {
-    if ((await gitIn(lease, "status", "--porcelain")) === "") return;
+    if ((await gitIn(lease, "status", "--porcelain", "--untracked-files=normal")) === "") return;
+    // El index puede contener una versión distinta tanto de HEAD como del archivo en disco.
+    const index = await gitIn(lease, "write-tree");
     const tree = await snapshotTree(lease.path);
-    const kept = await gitIn(lease, "commit-tree", tree, "-p", "HEAD", "-m", `clanker: cambios sin commitear de ${branch} antes de ${doing}`);
+    const parents = ["-p", "HEAD"];
+    if (index !== tree && index !== (await gitIn(lease, "rev-parse", "HEAD^{tree}"))) {
+      parents.push("-p", await gitIn(lease, "commit-tree", index, "-p", "HEAD", "-m", `clanker: index de ${branch}`));
+    }
+    const kept = await gitIn(lease, "commit-tree", tree, ...parents, "-m", `clanker: cambios sin commitear de ${branch} antes de ${doing}`);
+    await gitIn(lease, "update-ref", `refs/clanker/snapshots/${kept}`, kept);
     await gitIn(lease, "update-ref", `refs/clanker/uncommitted/${branch}`, kept);
     await gitIn(lease, "reset", "--quiet", "--hard", "HEAD");
     await gitIn(lease, "clean", "--quiet", "-d", "--force");
@@ -1137,8 +1143,7 @@ export function createWorkspaces(opts: WorkspacesOptions): Workspaces {
 
   /**
    * La branch del remoto se reescribió por fuera (un rebase o un force push de otro) y ya no sale de la local.
-   * Si la local es justo lo último que pusheamos y el árbol está limpio, aquí no hay nada que el remoto no
-   * tenga: se adopta su punta. Si no, adoptarla perdería trabajo y lanza `AttachError` con lo que se perdería.
+   * Como en el rebase, solo se apartan cambios sin commit después de descartar commits locales sin publicar.
    */
   async function adoptRewrittenRemote(lease: WorkspaceLease, branch: string, head: string, remoteTip: string): Promise<void> {
     const pushed = rowOf(lease).remoteSha;
@@ -1152,9 +1157,7 @@ export function createWorkspaces(opts: WorkspacesOptions): Workspaces {
           "adoptar el remoto los perdería. Junta las dos versiones a mano o descarta la local.",
       );
     }
-    if ((await gitIn(lease, "status", "--porcelain")) !== "") {
-      throw new AttachError(`${rewritten} y la local tiene cambios sin commitear: adoptar el remoto los perdería.`);
-    }
+    await setAsideUncommitted(lease, branch, "adoptar el remoto");
     await gitIn(lease, "reset", "--hard", remoteTip);
   }
 

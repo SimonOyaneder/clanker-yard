@@ -9,6 +9,7 @@ import {
   DecisionNotFoundError,
   DecisionResolveError,
   FORCE,
+  forceable,
   LATEST_PROFILE,
   RunCanceled,
   scopeOf,
@@ -302,6 +303,8 @@ export function createGates({
     } else {
       const outcome = option.slice(FORCE.length);
       const { node } = jobOf(run, step);
+      // Las decisiones abiertas antes de actualizar el core aún pueden ofrecer force:ok.
+      if (!forceable(node)) throw new DecisionResolveError(`No se puede saltar "${step.nodeId}". Elige Reintentar el paso.`);
       leaveParking(tx, run, decisionId, (current) => {
         const edge = edgeFor(node, outcome);
         if (edge === undefined) throw new DecisionResolveError(`El nodo "${step.nodeId}" no tiene edge para el outcome "${outcome}".`);

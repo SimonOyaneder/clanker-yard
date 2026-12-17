@@ -1,7 +1,7 @@
 import type { ProjectId, RunId } from "@clanker/api";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { eq } from "drizzle-orm";
-import { projects, runs } from "../store/schema";
+import { decisions, projects, runs } from "../store/schema";
 import { PermanentActionError } from "./catalog";
 import { DecisionResolveError } from "./engine-shared";
 import { harness as createHarness, okReport, subjectOf, type AgentScript, WAIT } from "../testing/flows-harness";
@@ -408,6 +408,29 @@ describe("paso con error sin edge", () => {
     await h.finished(runId);
 
     expect(h.pending(runId)[0]).toMatchObject({ kind: "needs_human", options: ["retry", "retry:latest-profile", "force:ok", "force:changes", "cancel"] });
+  });
+
+  test("un attach fallido se reintenta sin ofrecer avanzar sin workspace", async () => {
+    const h = harness();
+    let broken = true;
+    h.action("workspace.attach", ["ok"], () => {
+      if (broken) throw new PermanentActionError("sin workspace");
+      return { outcome: "ok" };
+    });
+    h.save({ ...plain, nodes: { work: { ...plain.nodes.work, action: "workspace.attach" } } });
+    const runId = h.startIn("plain", "ENG-1");
+    await h.finished(runId);
+    const decision = h.pending(runId)[0]!;
+    expect(decision.options).not.toContain("force:ok");
+    // Una Bandeja abierta antes de actualizar todavía tenía esa opción guardada.
+    h.store.tx(({ db }) => {
+      db.update(decisions).set({ options: [...decision.options, "force:ok"] }).where(eq(decisions.id, decision.id)).run();
+    });
+    expect(() => h.flows.resolveGate(decision.id, "force:ok", "ui")).toThrow(/Reintentar el paso/);
+    expect(h.flows.getRun(runId).status).toBe("parked");
+    broken = false;
+    h.flows.resolveGate(decision.id, "retry", "ui");
+    await vi.waitFor(() => expect(h.flows.getRun(runId).status).toBe("done"), WAIT);
   });
 
   test("force:<outcome> sigue el edge de ese outcome sin ejecutar el paso", async () => {

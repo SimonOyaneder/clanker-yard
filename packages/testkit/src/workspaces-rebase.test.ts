@@ -216,16 +216,28 @@ describe("workspaces.attach", () => {
       expect(row(first).holder).toBeNull();
     });
 
-    test("si la local tiene cambios sin commitear, falla sin tocarlos", async () => {
+    test("respalda el index, los cambios y archivos nuevos antes de retomar la punta reescrita", async () => {
       pushBranch("cla-1", [{ "a.txt": "a1\nmine\na3\n" }]);
       const first = await attach("cla-1");
+      const previous = head(first);
+      writeFileSync(join(first.path, "a.txt"), "en el index\n");
+      wt(first, "add", "a.txt");
+      writeFileSync(join(first.path, "a.txt"), "en disco\n");
+      writeFileSync(join(first.path, "nuevo.txt"), "nuevo\n");
       writeFileSync(join(first.path, "b.txt"), "a medias\n");
       workspaces.release(first);
-      await rewrite("cla-1", { "a.txt": "a1\notro\na3\n" });
+      const rewritten = await rewrite("cla-1", { "a.txt": "a1\notro\na3\n" });
 
-      await expect(attach("cla-1")).rejects.toThrow(/sin commitear/);
-      expect(read(first, "b.txt")).toBe("a medias\n");
-      expect(row(first).holder).toBeNull();
+      const lease = await attach("cla-1");
+      expect(head(lease)).toBe(rewritten);
+      expect(row(lease).remoteSha).toBe(rewritten);
+      expect(wt(lease, "status", "--porcelain")).toBe("");
+      const kept = "refs/clanker/uncommitted/cla-1";
+      expect(wt(lease, "rev-parse", `${kept}^`)).toBe(previous);
+      expect(wt(lease, "show", `${kept}^2:a.txt`)).toBe("en el index");
+      expect(wt(lease, "show", `${kept}:a.txt`)).toBe("en disco");
+      expect(wt(lease, "show", `${kept}:b.txt`)).toBe("a medias");
+      expect(wt(lease, "show", `${kept}:nuevo.txt`)).toBe("nuevo");
     });
   });
 
