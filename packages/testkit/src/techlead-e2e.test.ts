@@ -126,7 +126,7 @@ describe("pr-feedback con el core real", () => {
       ["reply-fixed", "ok"],
       ["bot-wait", "findings"],
       ["triage", "fix"],
-      ["reply", "ok"],
+      ["reply-last", "ok"],
       ["ci-wait", "ok"],
       ["ci-bots", "none"],
     ]);
@@ -141,6 +141,45 @@ describe("pr-feedback con el core real", () => {
     expect(second!.comments.nodes).toHaveLength(1);
     expect(second!.isResolved).toBe(false);
     expect(scenario.remoteLog(scenario.github.pulls()[0]!.head.ref).map((c) => c.subject)).not.toContainEqual(expect.stringMatching(/^fixup!/));
+  });
+});
+
+describe("pr-feedback con un bot que administra sus threads", () => {
+  test("responde el hallazgo sin resolver el thread, y termina con el LGTM cuando el bot acepta el arreglo", async () => {
+    let round = 0;
+    const verdict = (body: string) => `${body}\n<!-- review-id=${round} -->`;
+    scenario = await startTechleadScenario({
+      reviewBot: {
+        lgtm: { reviewState: ["APPROVED", "COMMENTED"], bodyMatch: "LGTM", sameSha: true },
+        verdict: { match: "<!-- review-id=(\\d+) -->", check: { name: "/review", id: "^review:(\\d+)$" } },
+        threads: { decisions: { fixed: "^Arreglado", declined: "^Descarte aceptado", open: "^Sigue abierto" } },
+      },
+      bot: (pr) => {
+        round++;
+        const [thread] = pr.node().reviewThreads;
+        if (!thread) pr.botFindings([{ body: "Falta incluir el monto en el mensaje del error", path: "src/transfer.ts", line: 2 }], { body: verdict("") });
+        else {
+          pr.reply(thread.id, "review-bot[bot]", "Arreglado");
+          pr.review("review-bot[bot]", "COMMENTED", { body: verdict("LGTM") });
+        }
+        pr.check("/review", "success", { externalId: `review:${round}` });
+        return undefined;
+      },
+    });
+
+    const { run: started } = await scenario.run();
+    expect(await scenario.finished(started.id)).toMatchObject({ status: "done", outcome: "done" });
+
+    const feedback = await scenario.feedback(started.id);
+    const waits = feedback.steps.filter((s) => s.nodeId === "bot-wait" || s.nodeId === "bot-stuck").map((s) => s.outcome);
+    expect(waits).toEqual(["findings", "lgtm"]);
+    const [thread] = scenario.pr().node().reviewThreads;
+    expect(thread!.comments.nodes.map((c) => c.body.split("\n")[0])).toEqual([
+      "Falta incluir el monto en el mensaje del error",
+      expect.stringMatching(/^\[clanker\] fixed en [0-9a-f]{7}/),
+      "Arreglado",
+    ]);
+    expect(scenario.github.requests.filter((r) => JSON.stringify(r.body ?? "").includes("resolveReviewThread"))).toEqual([]);
   });
 });
 

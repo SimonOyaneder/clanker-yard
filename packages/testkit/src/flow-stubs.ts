@@ -82,9 +82,11 @@ const SPECS: Record<string, StubSpec> = {
     effects: "remote",
     outputs: { ok: { requestedAt: 0, docs: true } },
   },
-  "pr.botReviewOrFailure": {
+  // `none` primero: sin guion, el bot no administra sus threads y tras responder se sigue con el CI.
+  "pr.botFollowUp": { kind: "wait", outcomes: ["none", "ready", "again"], outputs: { ready: { requestedAt: 0, followUp: true } } },
+  "pr.botRound": {
     kind: "wait",
-    outcomes: ["lgtm", "findings", "failed"],
+    outcomes: ["lgtm", "findings", "failed", "again", "follow", "stuck"],
     outputs: { findings: { items: [{ id: "b1", kind: "bot", path: "app/models/transfer.rb", line: 42, text: "Falta validar el monto" }] } },
   },
   "pr.ci": {

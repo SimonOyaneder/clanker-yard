@@ -75,7 +75,9 @@ async function setup({ pack = PACK, draft = true }: { pack?: object | null; draf
   });
 
   const pauses: number[] = [];
-  const deps = { connections, packs, pause: (ms: number) => (pauses.push(ms), Promise.resolve()) };
+  // El reloj del simulador no es el de la máquina: "ahora" es el del último cambio del PR.
+  const now = () => Date.parse(sim.pr(1).node().updatedAt);
+  const deps = { connections, packs, now, pause: (ms: number) => (pauses.push(ms), Promise.resolve()) };
   const pr = sim.openPr({ head: "feat", draft });
   const ref = { account: ACCOUNT, repo: REPO, number: pr.number };
   return { sim, pr, ref, pauses, deps, botThreads: prBotThreadsAction(deps), councilThreads: councilThreadsAction(deps), comment: prCommentAction(deps), reply: prReplyAction(deps), resolve: prResolveThreadAction(deps), requestBot: reviewRequestBotAction(deps) };
@@ -427,6 +429,87 @@ describe("pr.reply", () => {
     await reply.run(reply.args.parse({ pr: ref, triage: { items: [{ id: String(bot.commentId), reply: text }] } }), ctx());
 
     expect(bodies(pr, bot.commentId)[1]).not.toMatch(/claude|anthropic/i);
+  });
+});
+
+describe("con un bot que administra sus threads", () => {
+  const MANAGED = {
+    ...PACK,
+    reviewBot: {
+      ...PACK.reviewBot,
+      docs: {
+        request: { type: "comment", body: "/review docs" },
+        reviewMatch: "^Docs:",
+        lgtm: { reviewState: "COMMENTED", bodyMatch: "^Docs: ok" },
+        paths: [{ repos: [REPO], globs: ["docs/**"] }],
+      },
+      verdict: { match: "<!-- review-id=(\\d+) -->" },
+      threads: { decisions: { fixed: "^Arreglado", declined: "^Descarte aceptado", open: "^Sigue abierto" } },
+    },
+  };
+  const VERDICT = "<!-- review-id=1 -->";
+  const items = (...threads: { commentId: number }[]) => ({ items: threads.map((t) => ({ id: String(t.commentId), fix: "ahora valida el monto en `Transfer`" })) });
+
+  test("responde con el sha y qué cambió sin resolver; los de docs y los de otros bots se resuelven igual", async () => {
+    const { pr, ref, reply } = await setup({ pack: MANAGED });
+    const [code] = pr.botFindings(["Falta validar el monto"], { body: VERDICT });
+    const [docs] = pr.botFindings(["Falta un ejemplo"], { body: `Docs: 1 cambio ${VERDICT}` });
+    const coverage = pr.thread("coverage-bot", "Not covered lines: 17");
+    const shas = Object.fromEntries([code!, docs!, coverage].map((t) => [String(t.commentId), "abc1234def5678"]));
+
+    const { output } = await reply.run(reply.args.parse({ pr: ref, triage: items(code!, docs!, coverage), shas }), ctx());
+
+    expect(bodies(pr, code!.commentId)[1]).toMatch(/^\[clanker\] fixed en abc1234, ahora valida el monto en `Transfer`\n/);
+    expect(bodies(pr, docs!.commentId)[1]).toMatch(/^\[clanker\] aplicado en abc1234\n/);
+    expect(pr.node().reviewThreads.map((t) => t.isResolved)).toEqual([false, true, true]);
+    const repliedAt = Date.parse(threadOf(pr, code!.commentId).comments.nodes[1]!.createdAt) - 1;
+    expect(output).toMatchObject({ resolved: [String(docs!.commentId), String(coverage.commentId)], repliedAt });
+  });
+
+  test("no repite la respuesta mientras el bot no contesta ni después de que la acepta, y sí cuando insiste", async () => {
+    const { pr, ref, reply } = await setup({ pack: MANAGED });
+    const [thread] = pr.botFindings(["Falta validar el monto"], { body: VERDICT });
+    const args = reply.args.parse({ pr: ref, triage: items(thread!), shas: { [String(thread!.commentId)]: "abc1234def5678" } });
+    const count = () => bodies(pr, thread!.commentId).filter((body) => body.startsWith("[clanker]")).length;
+
+    await reply.run(args, ctx("run_1:reply:1"));
+    expect((await reply.run(args, ctx("run_1:reply:2"))).output).toMatchObject({ replied: [], skipped: [{ id: String(thread!.commentId) }] });
+    pr.reply(thread!.id, BOT, "Sigue abierto: falta el otro caso");
+    await reply.run(args, ctx("run_1:reply:3"));
+    expect(count()).toBe(2);
+    pr.reply(thread!.id, BOT, "Arreglado");
+    await reply.run(args, ctx("run_1:reply:4"));
+    expect(count()).toBe(2);
+  });
+
+  test("pedir la ronda no resuelve lo que administra el bot, y no la pide dos veces mientras siga pendiente", async () => {
+    const { sim, pr, ref, requestBot } = await setup({ pack: MANAGED });
+    const [thread] = pr.botFindings(["Falta validar el monto"], { body: VERDICT, sha: "0".repeat(40) });
+    pr.reply(thread!.id, ACCOUNT, "[clanker] fixed en abc1234");
+    pr.reply(thread!.id, BOT, "Sigue abierto");
+    pr.reply(thread!.id, ACCOUNT, "[clanker] fixed en def5678");
+    const args = requestBot.args.parse({ pr: ref });
+
+    const first = await requestBot.run(args, ctx("run_1:bot-req:1"));
+    const again = await requestBot.run(args, ctx("run_1:bot-req:2"));
+
+    expect(conversation(pr)).toEqual(["/review"]);
+    expect(again.output).toEqual(first.output);
+    expect(graphqlWrites(sim)).toEqual([]);
+  });
+
+  test("en un PR donde el bot demostró que no los administra, resuelve los respondidos y vuelve a pedir", async () => {
+    const { pr, ref, requestBot, resolve } = await setup({ pack: MANAGED });
+    const [thread] = pr.botFindings(["Falta validar el monto"], { body: VERDICT });
+    const args = resolve.args.parse({ pr: ref, thread: thread!.commentId });
+    expect(await resolve.run(args, ctx())).toMatchObject({ outcome: "refused", output: { reason: expect.stringContaining("lo administra el bot") } });
+
+    pr.reply(thread!.id, ACCOUNT, "[clanker] no aplica");
+    pr.review(BOT, "COMMENTED", { body: VERDICT });
+    await requestBot.run(requestBot.args.parse({ pr: ref }), ctx("run_1:bot-req:1"));
+
+    expect(threadOf(pr, thread!.commentId).isResolved).toBe(true);
+    expect(conversation(pr)).toEqual(["/review"]);
   });
 });
 
