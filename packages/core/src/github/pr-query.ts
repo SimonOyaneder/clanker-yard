@@ -40,18 +40,21 @@ export interface RawThread {
   /** El node id de GraphQL (`PRRT_...`), lo que piden las mutations de thread. */
   id: string;
   isResolved: boolean;
+  resolvedBy?: { login: string } | null;
   /**
-   * Los primeros 20: el primero abre el thread y dice de quién es; el resto son las respuestas.
+   * Los primeros 100: el primero abre el thread y dice de quién es; el resto son las respuestas.
    * GitHub siempre manda `path` y `line` (`line` es nulo si el comentario ya no calza con el diff); un
    * comentario sin lugar, como el de un fixture, simplemente no los trae.
    */
-  comments: { nodes: { fullDatabaseId: string; body: string; path?: string; line?: number | null; createdAt: string; author: Actor | null }[] };
+  comments: { nodes: { fullDatabaseId: string; body: string; path?: string; line?: number | null; createdAt: string; author: Actor | null; pullRequestReview?: { fullDatabaseId: string } | null; reactionGroups?: { content: string; createdAt: string | null }[] | null }[] };
 }
 
 export type RawContext =
   | {
       __typename: "CheckRun";
       startedAt?: string | null;
+      /** La referencia que le puso la app que lo creó. */
+      externalId?: string | null;
       name: string;
       status: "COMPLETED" | "IN_PROGRESS" | "PENDING" | "QUEUED" | "REQUESTED" | "WAITING";
       conclusion:
@@ -112,7 +115,7 @@ export interface PrNode {
   comments: RawComment[];
   reviewThreads: RawThread[];
   /** Los checks del último commit (el head). */
-  head: { oid: string; contexts: RawContext[] };
+  head: { oid: string; committedDate?: string; contexts: RawContext[] };
 }
 
 /** El repo o el PR no existen, o la cuenta no los ve (GitHub no distingue). */
@@ -124,9 +127,9 @@ export class PrNotFoundError extends NotFoundError {
 
 const PAGE_SIZE = 100;
 const PAGE_INFO = "pageInfo { hasNextPage endCursor }";
-const THREAD = `id isResolved comments(first: 20) { nodes { fullDatabaseId body path line createdAt author { __typename login } } }`;
+const THREAD = `id isResolved resolvedBy { login } comments(first: 100) { nodes { fullDatabaseId body path line createdAt author { __typename login } pullRequestReview { fullDatabaseId } reactionGroups { content createdAt } } }`;
 const CONTEXT = `__typename
-  ... on CheckRun { name status conclusion startedAt isRequired(pullRequestNumber: $number) title summary detailsUrl }
+  ... on CheckRun { name status conclusion startedAt externalId isRequired(pullRequestNumber: $number) title summary detailsUrl }
   ... on StatusContext { context state isRequired(pullRequestNumber: $number) description targetUrl }`;
 const ACTOR = "__typename login avatarUrl";
 
@@ -149,7 +152,7 @@ query PrDetail($owner: String!, $name: String!, $number: Int!) {
       comments(last: ${PAGE_SIZE}) { totalCount nodes { body createdAt author { ${ACTOR} } } }
       reviewThreads(first: ${PAGE_SIZE}) { ${PAGE_INFO} nodes { ${THREAD} } }
       commits(last: 1) {
-        nodes { commit { oid statusCheckRollup { contexts(first: ${PAGE_SIZE}) { ${PAGE_INFO} nodes { ${CONTEXT} } } } } }
+        nodes { commit { oid committedDate statusCheckRollup { contexts(first: ${PAGE_SIZE}) { ${PAGE_INFO} nodes { ${CONTEXT} } } } } }
       }
     }
   }
@@ -194,7 +197,7 @@ interface RawPr {
   reviews: { nodes: RawReview[] };
   comments: { totalCount: number; nodes: RawComment[] };
   reviewThreads: Page<RawThread>;
-  commits: { nodes: { commit: { oid: string; statusCheckRollup: { contexts: Page<RawContext> } | null } }[] };
+  commits: { nodes: { commit: { oid: string; committedDate?: string; statusCheckRollup: { contexts: Page<RawContext> } | null } }[] };
 }
 
 /**
@@ -252,7 +255,7 @@ export async function fetchPr(client: GitHubClient, repo: { owner: string; name:
     reviews: pr.reviews.nodes,
     comments: pr.comments.nodes,
     reviewThreads: threads,
-    head: { oid: head?.oid ?? pr.headRefOid, contexts },
+    head: { oid: head?.oid ?? pr.headRefOid, ...(head?.committedDate && { committedDate: head.committedDate }), contexts },
   };
 }
 

@@ -1,4 +1,5 @@
 import type { BotFinding, MergeStrategy, PrState, ReviewerState, ResolvedPack } from "@clanker/api";
+import { botResults, followUpOf, isDocsThread, isLgtm, managedFindings, readManaged, type ReviewBot } from "./bot-threads";
 import { evaluateMerge, GITHUB_BUTTON } from "./merge-strategy";
 import type { Actor, PrNode, RawContext, RawReview, RawThread } from "./pr-query";
 
@@ -120,7 +121,7 @@ function approversOf(node: PrNode, isHuman: IsHuman, viewer: string): string[] {
 }
 
 // Solo asociamos un check inequívoco con el nombre exacto del comando del pack.
-function failedBotCheck(node: PrNode, { reviewBot }: ResolvedPack) {
+export function failedBotCheck(node: PrNode, { reviewBot }: ResolvedPack): { failedCheckStartedAt?: string } {
   if (!reviewBot || node.head.oid !== node.headRefOid) return {};
   const matches = node.head.contexts.filter((c) => c.__typename === "CheckRun" && c.name === reviewBot.request.body);
   const check = matches[0];
@@ -128,49 +129,53 @@ function failedBotCheck(node: PrNode, { reviewBot }: ResolvedPack) {
   return check.startedAt ? { failedCheckStartedAt: check.startedAt } : {};
 }
 
-type BotLgtm = NonNullable<ResolvedPack["reviewBot"]>["lgtm"];
-type BotReview = Omit<PrState["bot"], "failedCheckStartedAt" | "docs">;
+type BotReview = Pick<PrState["bot"], "state" | "sha" | "reviewId" | "at" | "findings">;
 
-/** El code review en `bot` y, si el pack declara `reviewBot.docs`, el docs review en `bot.docs`. */
+/**
+ * El code review en `bot` y, si el pack declara `reviewBot.docs`, el docs review en `bot.docs`. Con `reviewBot.verdict`
+ * solo cuentan las reviews que son un resultado, y con `reviewBot.threads` `followUp` dice qué espera al bot.
+ */
 export function botOf(node: PrNode, { reviewBot }: ResolvedPack): PrState["bot"] {
   if (!reviewBot) return { state: "none", findings: [] };
-  const reviews = node.reviews
-    .filter((r) => r.author && reviewBot.logins.includes(r.author.login) && r.state !== "PENDING" && r.state !== "DISMISSED")
-    .sort((a, b) => byTime(a.submittedAt).localeCompare(byTime(b.submittedAt)));
-  const { docs } = reviewBot;
-  if (!docs) return lastReviewOf(node, reviewBot.logins, reviewBot.lgtm, reviews);
-  const isDocs = (review: RawReview) => new RegExp(docs.reviewMatch).test(review.body);
+  const { code, docs } = botResults(node, reviewBot);
+  const managed = readManaged(node, reviewBot);
+  const last = code.at(-1);
+  const incomplete = last && reviewBot.verdict?.incomplete !== undefined && new RegExp(reviewBot.verdict.incomplete).test(last.body);
+  const followUp = followUpOf(node, reviewBot);
+  const findingsIn = (review: RawReview, isDocs: boolean) => {
+    // El cuerpo de un resultado a medias solo dice que se pida de nuevo.
+    if (incomplete && !isDocs) return (managed ? managedFindings(managed, review) : findingsOf(node.reviewThreads, reviewBot.logins, review)).filter((f) => f.id !== `review-${review.fullDatabaseId}`);
+    if (managed && !isDocs) return managedFindings(managed, review);
+    const threads = managed ? node.reviewThreads.filter((t) => isDocsThread(node, reviewBot, t)) : node.reviewThreads;
+    return findingsOf(threads, reviewBot.logins, review);
+  };
   return {
-    ...lastReviewOf(node, reviewBot.logins, reviewBot.lgtm, reviews.filter((r) => !isDocs(r))),
-    docs: lastReviewOf(node, reviewBot.logins, docs.lgtm, reviews.filter(isDocs)),
+    ...reviewOf(node, reviewBot.lgtm, last, (review) => findingsIn(review, false)),
+    ...(reviewBot.docs && { docs: reviewOf(node, reviewBot.docs.lgtm, docs.at(-1), (review) => findingsIn(review, true)) }),
+    ...(incomplete && { incomplete }),
+    ...(followUp && { followUp }),
   };
 }
 
-function lastReviewOf(node: PrNode, botLogins: string[], lgtm: BotLgtm, reviews: RawReview[]): BotReview {
-  const last = reviews.at(-1);
+function reviewOf(node: PrNode, lgtm: ReviewBot["lgtm"], last: RawReview | undefined, findingsIn: (review: RawReview) => BotFinding[]): BotReview {
   if (!last) return { state: "none", findings: [] };
   const sha = last.commit?.oid;
   const review = { ...(sha && { sha }), reviewId: Number(last.fullDatabaseId), ...(last.submittedAt && { at: last.submittedAt }) };
-  if (!isLgtm(last, lgtm)) return { state: "findings", ...review, findings: findingsOf(node, botLogins, last) };
+  if (!isLgtm(last, lgtm)) return { state: "findings", ...review, findings: findingsIn(last) };
   // Un LGTM de un commit anterior no vale para el head de hoy: es como si el bot no hubiera revisado.
   if (lgtm.sameSha && sha !== node.headRefOid) return { state: "none", findings: [] };
   return { state: "lgtm", ...review, findings: [] };
 }
 
 /** Los threads del bot sin resolver; si no hay, la review misma (un cuerpo sin threads también pide algo). */
-function findingsOf(node: PrNode, botLogins: string[], review: RawReview): BotFinding[] {
-  const open = node.reviewThreads.flatMap((thread): BotFinding[] => {
+function findingsOf(threads: RawThread[], botLogins: string[], review: RawReview): BotFinding[] {
+  const open = threads.flatMap((thread): BotFinding[] => {
     const first = thread.comments.nodes[0];
     if (thread.isResolved || !first?.author || !botLogins.includes(first.author.login)) return [];
     return [{ id: first.fullDatabaseId, ...(first.path && { path: first.path }), ...(first.line != null && { line: first.line }), text: first.body }];
   });
   if (open.length > 0) return open;
   return [{ id: `review-${review.fullDatabaseId}`, text: review.body.trim() || "El bot no aprobó y no dejó comentarios." }];
-}
-
-function isLgtm(review: RawReview, lgtm: BotLgtm): boolean {
-  const states: string[] = Array.isArray(lgtm.reviewState) ? lgtm.reviewState : [lgtm.reviewState];
-  return states.includes(review.state) && (lgtm.bodyMatch === undefined || new RegExp(lgtm.bodyMatch).test(review.body));
 }
 
 type CheckState = "SUCCESS" | "SKIPPED" | "NEUTRAL" | "FAILURE" | "ERROR" | "PENDING";
