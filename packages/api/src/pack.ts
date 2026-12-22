@@ -95,6 +95,34 @@ const DocsReview = z.strictObject({
     .min(1),
 });
 
+/** Cómo reconocer un resultado del bot entre sus reviews: GitHub también crea una por cada respuesta suya en un thread. */
+const BotVerdict = z.strictObject({
+  /** Solo una review cuyo cuerpo calza es un resultado. El primer grupo, si lo hay, es el id que `check` compara. */
+  match: Pattern,
+  /** Un resultado que calza quedó a medias: no trae hallazgos que atender, hay que pedirlo de nuevo. */
+  incomplete: Pattern.optional(),
+  /**
+   * El check que el bot deja por cada review de código. El primer grupo de `id`, sobre el `external_id` del check, tiene
+   * que ser el id del resultado para que un LGTM sobre el head valga; mientras el check corre, hay una ronda en curso.
+   */
+  check: z.strictObject({ name: z.string().min(1), id: Pattern }).optional(),
+});
+
+/**
+ * El bot administra los threads de su review de código: lee las respuestas, decide si cada uno sigue abierto, contesta
+ * en el thread y lo resuelve o lo reabre él. El core los responde pero no los resuelve, y espera su decisión.
+ */
+const BotThreads = z.strictObject({
+  /** Qué respuesta del bot en un thread acepta el arreglo, acepta el descarte o lo deja abierto. */
+  decisions: z.strictObject({ fixed: Pattern, declined: Pattern, open: Pattern }),
+  /** Cuánto se espera al bot, desde la última respuesta o decisión, antes de pedir otra ronda. */
+  waitSec: z.number().positive().default(600),
+  /** Cuántas rondas se piden como máximo sobre un mismo head. */
+  maxRequestsPerHead: z.int().positive().default(3),
+  /** Cuántas veces puede dejar abierto un mismo thread antes de que decida una persona. */
+  maxInsisted: z.int().positive().default(3),
+});
+
 /** El bot de review del repo (en el pack de ejemplo, `review-bot`). */
 const ReviewBot = z.strictObject({
   logins: z.array(z.string().min(1)).min(1),
@@ -104,6 +132,10 @@ const ReviewBot = z.strictObject({
   /** Autores cuyos threads el core puede resolver después de responderlos. */
   resolvableAuthors: z.array(z.string().min(1)).optional(),
   docs: DocsReview.optional(),
+  /** Sin esto, toda review del bot es un resultado. */
+  verdict: BotVerdict.optional(),
+  /** Sin esto, el core resuelve los threads del bot después de responderlos. */
+  threads: BotThreads.optional(),
 });
 
 const CheckState = z.enum(["SUCCESS", "SKIPPED", "NEUTRAL", "FAILURE", "ERROR", "PENDING"]);

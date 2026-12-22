@@ -62,7 +62,9 @@ export interface TechleadScenarioOptions {
    * Pisa el guion del bot (por defecto un hallazgo y después LGTM): una lista con lo que contesta a cada `/review`
    * en orden, o una función que decide por PR (con varias corridas a la vez el orden de los `/review` no es de nadie).
    */
-  bot?: BotTurn[] | ((pr: SimPr) => BotTurn);
+  bot?: BotTurn[] | ((pr: SimPr) => BotTurn | undefined);
+  /** Claves de `reviewBot` del pack que cambian para este escenario. */
+  reviewBot?: object;
   /** De dónde salen las issues: el tracker `local` (por defecto) o el adapter de Linear contra el Linear falso. */
   tracker?: "local" | "linear";
   /** Carpetas de guiones del runtime fake, además de `FIXTURES` (un test que corre otro flujo sobre el PR). */
@@ -143,16 +145,16 @@ export async function startTechleadScenario(options: TechleadScenarioOptions = {
   github.onComment((pr, body) => {
     if (body.split("\n")[0] !== "/review") return;
     const turn = typeof options.bot === "function" ? options.bot(pr) : turns.shift();
-    if (turn === undefined) throw new Error("El bot simulado no tiene más respuestas guionadas para otro `/review`.");
+    if (turn === undefined && typeof options.bot !== "function") throw new Error("El bot simulado no tiene más respuestas guionadas para otro `/review`.");
     if (turn === "lgtm") pr.botLgtm();
-    else pr.botFindings(turn.findings.map((finding) => ({ body: finding, path: "src/transfer.ts", line: 2 })));
+    else if (turn) pr.botFindings(turn.findings.map((finding) => ({ body: finding, path: "src/transfer.ts", line: 2 })));
     // El CI del head de ese momento termina verde: cada push parte de cero checks.
     pr.ci("green");
   });
 
   const packDir = join(home.path, "packs", "acme");
   mkdirSync(packDir, { recursive: true });
-  writeFileSync(join(packDir, "pack.json"), JSON.stringify(PACK));
+  writeFileSync(join(packDir, "pack.json"), JSON.stringify({ ...PACK, reviewBot: { ...PACK.reviewBot, ...options.reviewBot } }));
 
   const useLinear = options.tracker === "linear";
   const linear = useLinear ? await startFakeLinear({ clientId: LINEAR_CLIENT_ID }) : undefined;

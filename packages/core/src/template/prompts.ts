@@ -179,7 +179,9 @@ Una línea sin cubrir es primero una señal para simplificar: si la rama puede d
 
 \`outcome\` según el modo. \`summary\` en una línea.`;
 
-export const TRIAGE_BOT = `Modo bot: los ítems son comentarios del bot de review (\`kind: "bot"\`). Outcome \`fix\` si algún ítem es \`valid\`; si no, \`reply\`.`;
+export const TRIAGE_BOT = `Modo bot: los ítems son comentarios del bot de review (\`kind: "bot"\`). Outcome \`fix\` si algún ítem es \`valid\`; si no, \`reply\`.
+
+Un ítem puede traer las respuestas de su thread. Si el bot lo mantiene abierto, juzga solo lo que su último mensaje dice que falta: lo demás ya está hecho, no lo repitas. \`fix\` dice en una frase qué se arregla y dónde: el bot la lee para cerrar el thread. La razón de un descarte trae evidencia que se pueda comprobar: el archivo y la línea, el invariante o el requisito que lo hace imposible. Si el bot insiste, no repitas el mismo argumento: agrega la evidencia que pidió o acéptalo como \`valid\`.`;
 
 export const TRIAGE_COVERAGE = `Modo coverage: los ítems son líneas sin cubrir (\`kind: "coverage"\`) que reportó el chequeo de cobertura. Outcome \`fix\` si algún ítem es \`valid\`; si no, \`reply\`.`;
 

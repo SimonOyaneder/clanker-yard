@@ -59,7 +59,7 @@ interface SetupOptions extends FlowStubsOptions {
   /** Registra las acciones reales que ya existen en el core en lugar de sus stubs. */
   real?: boolean;
   /**
-   * Registra `pr.botReviewOrFailure` y `pr.ci` reales sobre el GitHub simulado en lugar de sus stubs. Las reviews
+   * Registra `pr.botRound` y `pr.ci` reales sobre el GitHub simulado en lugar de sus stubs. Las reviews
    * del bot que ya hay en el PR son anteriores a la petición, así que no cuentan: el bot da LGTM apenas
    * `review.requestBot` le pide la review.
    */
@@ -146,7 +146,7 @@ async function setup(options: SetupOptions = {}) {
   const skip = [...(options.skip ?? [])];
   if (options.waits) {
     for (const wait of Object.values(prWaits(createPrs({ connections, packs })))) flows.registerWait(wait);
-    skip.push("pr.botReviewOrFailure", "pr.ci");
+    skip.push("pr.botRound", "pr.botFollowUp", "pr.ci");
   }
   if (options.real) {
     flows.registerAction(workspaceAcquireAction(workspaces));
@@ -291,7 +291,7 @@ describe("de-issue-a-pr con el runtime fake", () => {
     expect(run.steps.find((s) => s.nodeId === "publish")).toMatchObject({ status: "done", outcome: "local" });
     expect(notes(store, runId)).toEqual(["PR local: se publica cuando se mergee su base"]);
     expect(flows.listRuns().filter((r) => r.parentRunId === runId)).toEqual([]);
-    expect(stubs.calls["pr.botReviewOrFailure"]).toBeUndefined();
+    expect(stubs.calls["pr.botRound"]).toBeUndefined();
     expect(stubs.calls["pr.ci"]).toBeUndefined();
     expect(pr.node().comments).toEqual([]);
   });
@@ -402,7 +402,7 @@ describe("pr-feedback con el runtime fake", () => {
   test("reintenta dos veces sin gastar rondas de fixes y vuelve al CI al recibir la review", async () => {
     const { flows, store, pr, stubs } = await setup({
       fixtures: fixtures("base", "reviews-ok"),
-      script: { "pr.botReviewOrFailure": ["failed", "failed", "lgtm"] },
+      script: { "pr.botRound": ["failed", "failed", "lgtm"] },
     });
     saveTemplates(flows);
     const { run } = await runTechlead(flows, store, { externalRounds: 1 });
@@ -413,7 +413,7 @@ describe("pr-feedback con el runtime fake", () => {
 
   test("una tercera falla abre la decisión del bot sin pasar por triage", async () => {
     const { flows, store, pr, stubs } = await setup({
-      script: { "pr.botReviewOrFailure": ["failed", "failed", "failed"] },
+      script: { "pr.botRound": ["failed", "failed", "failed"] },
     });
     saveTemplates(flows);
     const id = flows.start("pr-feedback", { type: "issue", id: "CLA-1" }, {
@@ -429,7 +429,7 @@ describe("pr-feedback con el runtime fake", () => {
   test("con el LGTM pide el docs review, lo espera con docs: true y no lo vuelve a pedir una vez aprobado", async () => {
     const { flows, store, stubs } = await setup({
       fixtures: fixtures("base", "reviews-ok"),
-      script: { "review.requestDocs": ["ok", "none"], "pr.botReviewOrFailure": ["lgtm", "lgtm"] },
+      script: { "review.requestDocs": ["ok", "none"], "pr.botRound": ["lgtm", "lgtm"] },
     });
     saveTemplates(flows);
 
@@ -446,7 +446,41 @@ describe("pr-feedback con el runtime fake", () => {
       ["ci-wait", "ok"],
       ["ci-bots", "none"],
     ]);
-    expect(stubs.calls["pr.botReviewOrFailure"]!.map((call) => (call as { docs?: unknown }).docs ?? null)).toEqual([null, true]);
+    expect(stubs.calls["pr.botRound"]!.map((call) => (call as { docs?: unknown }).docs ?? null)).toEqual([null, true]);
+  });
+
+  const feedbackSteps = async (script: SetupOptions["script"]) => {
+    const { flows, store, stubs, pr } = await setup({ fixtures: fixtures("base", "reviews-ok", "feedback"), script });
+    saveTemplates(flows);
+    const { runId } = await runTechlead(flows, store);
+    const [feedback] = flows.listRuns().filter((r) => r.parentRunId === runId);
+    return { steps: topLevel(flows.getRun(feedback!.id)), stubs, pr, status: flows.getRun(feedback!.id).status, notes: notes(store, feedback!.id) };
+  };
+
+  test("tras el seguimiento vuelve a la espera del bot con lo que ya decidió, sin pedir otra review", async () => {
+    const { steps, stubs, pr } = await feedbackSteps({ "pr.botRound": [{ outcome: "follow", output: { requestedAt: 7 } }, "lgtm"], "pr.botFollowUp": [{ outcome: "ready", output: { requestedAt: 7, followUp: true } }] });
+
+    expect(steps).toEqual(["bot-req", "bot-wait", "bot-follow", "bot-wait", "docs-req", "ci-wait", "ci-bots"]);
+    expect(stubs.calls["pr.botFollowUp"]).toMatchObject([{ after: 7 }]);
+    expect(stubs.calls["pr.botRound"]![1]).toMatchObject({ after: 7, followUp: true });
+    expect(pr.node().comments).toHaveLength(1);
+  });
+
+  test("si el bot no termina de evaluar, pide a lo más tres rondas más y sigue con el CI", async () => {
+    const { steps, notes } = await feedbackSteps({ "pr.botRound": ["again", "again", "again", "again"] });
+    expect(steps.filter((id) => id === "bot-req")).toHaveLength(4);
+    expect(steps.at(-1)).toBe("ci-bots");
+    expect(notes).toEqual(["El bot no terminó de evaluar las respuestas"]);
+  });
+
+  test("un desacuerdo con el bot abre una decisión con el motivo", async () => {
+    const { flows, store } = await setup({ script: { "pr.botRound": [{ outcome: "stuck", output: { items: [], reason: "El bot mantuvo abierto 3 veces lib/a.rb" } }] } });
+    saveTemplates(flows);
+    const id = flows.start("pr-feedback", { type: "issue", id: "CLA-1" }, { ws: {}, pr: { account: "acme", repo: "acme/web", number: 1 } }, { profile: "eco" });
+    await finished(store, id);
+    expect(flows.getRun(id).status).toBe("parked");
+    expect(notes(store, id)).toEqual([expect.stringContaining("El bot de review sigue sin aprobar")]);
+    expect(store.db.all<{ body: string }>("SELECT body FROM decisions" as never).map((d) => d.body).join()).toContain("3 veces lib/a.rb");
   });
 
   test("un CI rojo ajeno cierra el feedback con una nota", async () => {

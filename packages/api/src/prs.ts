@@ -58,6 +58,10 @@ export const BotFinding = z.object({
   path: z.string().optional(),
   line: z.int().optional(),
   text: z.string(),
+  /** Las respuestas del thread, en orden; solo con un bot que administra sus threads (`reviewBot.threads`). */
+  conversation: z.array(z.object({ author: z.string(), text: z.string() })).optional(),
+  /** Cuántas veces el bot decidió dejarlo abierto tras una respuesta: lo pendiente es lo que dice la última. */
+  insisted: z.int().positive().optional(),
 });
 export type BotFinding = z.infer<typeof BotFinding>;
 
@@ -68,6 +72,22 @@ const BotReview = z.object({
   reviewId: z.int().optional(),
   at: z.string().optional(),
   findings: z.array(BotFinding),
+});
+
+/** El seguimiento de un bot que administra sus threads (`reviewBot.threads`). Los threads van por el id de su primer comentario. */
+const BotFollowUp = z.object({
+  /** Hay una ronda en curso sobre el head. */
+  running: z.boolean(),
+  /** Threads abiertos con la última palabra nuestra: falta la decisión del bot. */
+  awaiting: z.array(z.string()),
+  /** Los de `awaiting` que el bot demostró no administrar en este PR: los resuelve el core. */
+  legacy: z.array(z.string()),
+  /** Threads que el bot dejó abiertos tantas veces que decide una persona. */
+  stuck: z.array(z.string()),
+  waitSec: z.number(),
+  /** La respuesta más nueva de `awaiting` y la última decisión del bot (ISO). */
+  lastReplyAt: z.string().optional(),
+  lastDecisionAt: z.string().optional(),
 });
 
 /**
@@ -122,12 +142,17 @@ export const PrState = z.object({
    * con `headSha` y `at` con el momento en que le pidió la review. `findings` solo viene con
    * `state: "findings"`: sus threads sin resolver o, si no dejó threads, el cuerpo de su review.
    * Sin bot en el pack siempre es `none`. Con `reviewBot.docs` en el pack, sus reviews no cuentan aquí: van en
-   * `docs`, con las mismas reglas y la regla de LGTM de `reviewBot.docs`.
+   * `docs`, con las mismas reglas y la regla de LGTM de `reviewBot.docs`. Con `reviewBot.verdict` solo cuentan las
+   * reviews que son un resultado, y con `reviewBot.threads` `findings` trae los threads nuevos y los que el bot
+   * insiste: los que esperan su decisión van en `followUp.awaiting`, así que `findings` puede venir vacío.
    */
   bot: BotReview.extend({
     /** Inicio del check de ejecución fallido del bot en el head actual. */
     failedCheckStartedAt: z.string().optional(),
     docs: BotReview.optional(),
+    /** El último resultado quedó a medias (`reviewBot.verdict.incomplete`). */
+    incomplete: z.literal(true).optional(),
+    followUp: BotFollowUp.optional(),
   }),
   ci: z.object({
     state: z.enum(["pending", "green", "red", "none"]),

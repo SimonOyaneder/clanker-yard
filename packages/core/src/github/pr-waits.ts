@@ -1,4 +1,4 @@
-import { PrRef, PrState } from "@clanker/api";
+import { PrRef, PrState, type BotFinding } from "@clanker/api";
 import * as z from "zod";
 import type { ExternalEvent, WaitDef, WaitResult } from "../flows/catalog";
 import type { Prs } from "./prs";
@@ -35,7 +35,7 @@ export interface PrWaitsOptions {
 }
 
 /** Los tipos de evento que cierran estos waits: el `name` de cada uno. */
-const PR_EVENT_TYPES = ["pr.botReview", "pr.botReviewOrFailure", "pr.ci", "pr.merged"] as const;
+const PR_EVENT_TYPES = ["pr.botReview", "pr.botReviewOrFailure", "pr.botRound", "pr.botFollowUp", "pr.ci", "pr.merged"] as const;
 
 /**
  * El hecho que Watch entrega a `flows.signal` cada vez que cambia el `PrState` de un PR: uno por tipo de
@@ -94,6 +94,60 @@ interface TriageItem {
   url?: string;
 }
 
+const ms = (iso: string | undefined) => (iso === undefined ? -Infinity : Date.parse(iso));
+
+/** El hallazgo como lo lee el triage: con respuestas, la conversación entera y qué es lo que sigue pendiente. */
+function triageItem({ id, path, line, text, conversation, insisted }: BotFinding): TriageItem {
+  const thread = conversation?.map((c) => `${c.author}: ${c.text}`).join("\n\n");
+  const full = [
+    text,
+    thread && `Respuestas del thread, en orden:\n\n${thread}`,
+    insisted && "El bot leyó la última respuesta y lo mantiene abierto: lo pendiente es solo lo que dice su último mensaje.",
+  ];
+  return { id, kind: "bot", ...(path && { path }), ...(line && { line }), text: full.filter(Boolean).join("\n\n") };
+}
+
+interface BotWaitArgs {
+  after: number;
+  docs?: boolean | null;
+  /** Se espera la decisión del bot sobre respuestas, sin haber pedido otra ronda: puede no traer un resultado nuevo. */
+  followUp?: boolean | null;
+  capped?: boolean | null;
+}
+
+/** Lo que dice hoy el bot sobre lo que se le pidió o respondió en `after`; `undefined` si hay que seguir esperando. */
+function decideBot({ bot }: PrState, { after, docs, followUp, capped }: BotWaitArgs, now: number): WaitResult | undefined {
+  // El check que falla es el del comando de código: no dice nada del docs review.
+  const review = docs ? (bot.docs ?? { state: "none" as const, findings: [] }) : bot;
+  const arrived = review.state !== "none" && ms(review.at) > after;
+  const about = { sha: review.sha, reviewId: review.reviewId };
+  const findings = () => ({ outcome: "findings", output: { ...about, items: review.findings.map(triageItem) } });
+  if (arrived && review.state === "lgtm") return { outcome: "lgtm", output: about };
+  if (docs) return arrived ? findings() : undefined;
+
+  const follow = bot.followUp;
+  if (follow?.running) return undefined;
+  const failedAt = ms(bot.failedCheckStartedAt);
+  if (arrived ? (bot.incomplete && bot.findings.length === 0) || (follow && failedAt > ms(bot.at)) : failedAt > after) return { outcome: "failed" };
+  if (!follow) return arrived ? findings() : undefined;
+
+  const decided = followUp && follow.awaiting.length === 0 && ms(follow.lastDecisionAt) > after;
+  if ((arrived || decided) && bot.findings.length > 0) {
+    if (follow.stuck.length === 0) return findings();
+    const reason = bot.findings
+      .filter((f) => follow.stuck.includes(f.id))
+      .map((f) => `El bot mantuvo abierto ${f.insisted} veces ${f.path ? `${f.path}${f.line ? `:${f.line}` : ""}` : `el thread ${f.id}`}. Lo último que dijo: ${f.conversation?.at(-1)?.text ?? f.text}`)
+      .join("\n\n");
+    return { outcome: "stuck", output: { ...findings().output, reason } };
+  }
+  if (arrived && follow.legacy.length > 0) return { outcome: "again" };
+  if (capped) return { outcome: "stuck", output: { items: [], reason: "Ya se le pidió al bot el máximo de rondas sobre este commit y sigue sin aprobarlo." } };
+  return now - Math.max(after, ms(follow.lastReplyAt), ms(follow.lastDecisionAt)) >= follow.waitSec * 1000 ? { outcome: "again" } : undefined;
+}
+
+/** Desde cuándo `pr.botRound` deja la espera a `pr.botFollowUp`: bajo el plazo del nodo de la plantilla (540 s). */
+const ROUND_WAIT_MS = 8 * 60_000;
+
 /**
  * Los waits sobre un PR (`docs/design.html#d-flows`): `pr.botReview`, `pr.ci` y `pr.merged`. Sin
  * efectos: solo leen. Un sondeo que falla (cuota, red) deja el wait esperando y se reintenta en el
@@ -105,6 +159,14 @@ interface TriageItem {
  *   con `items` para triage. Sin bot en el pack nunca resuelve: el flujo no lo espera porque
  *   `review.requestBot` da `none`. `pr.botReviewOrFailure` también da `failed` si no llegó la
  *   review y falló una ejecución iniciada después del pedido, nunca la del intento anterior.
+ * - `pr.botRound { pr, after, docs?, followUp?, capped? }`: como `pr.botReviewOrFailure`, y entiende a un bot que
+ *   administra sus threads (`PrState.bot.followUp`). `findings` trae solo lo que hay que atender, también cuando el bot
+ *   insiste sin publicar otro resultado (`followUp`). `stuck` (con `reason` e `items`): insistió demasiado en un thread, o
+ *   ya no se le pueden pedir más rondas (`capped`). `again`: hay que pedir otra ronda. `follow`: falta su decisión sobre
+ *   las respuestas, o la ronda se alarga; se sigue en `pr.botFollowUp`, que recibe `requestedAt`.
+ * - `pr.botFollowUp { pr, after?, repliedAt? }`: `ready` (con `requestedAt` y `followUp`) apenas `pr.botRound` tiene qué
+ *   decir, `again` si venció la espera, y `none` si no hay nada que esperar: el pack no declara `reviewBot.threads`, o no
+ *   se respondió ningún thread que el bot administre.
  * - `pr.ci { pr }`: `ok` con el CI verde, `fail` con `failures` apenas un check que cuenta falla (sin
  *   esperar a los pendientes). Con los checks pendientes sigue esperando. Cada falla trae `flaky: true` si
  *   el pack la declara flaky conocida. Un head sin ningún check que cuente (`ci.state === "none"`) también
@@ -125,23 +187,42 @@ export function prWaits(prs: Pick<Prs, "get">, { headSeen, now = Date.now }: PrW
       outcomes: name === "pr.botReview" ? ["lgtm", "findings"] : ["lgtm", "findings", "failed"],
       key: "botReview",
       prs,
-      decide({ bot }, { after, docs }) {
-        // El check que falla es el del comando de código: no dice nada del docs review.
-        const review = docs ? (bot.docs ?? { state: "none" as const, findings: [] }) : bot;
-        if (review.state === "none" || review.at === undefined || Date.parse(review.at) <= after) {
-          if (!docs && name === "pr.botReviewOrFailure" && bot.failedCheckStartedAt && Date.parse(bot.failedCheckStartedAt) > after) {
-            return { outcome: "failed" };
-          }
-          return undefined;
-        }
-        if (review.state === "lgtm") return { outcome: "lgtm", output: { sha: review.sha, reviewId: review.reviewId } };
-        const items = review.findings.map(({ id, path, line, text }): TriageItem => ({ id, kind: "bot", ...(path && { path }), ...(line && { line }), text }));
-        return { outcome: "findings", output: { sha: review.sha, reviewId: review.reviewId, items } };
+      decide(state, args) {
+        const result = decideBot(state, args, now());
+        if (result?.outcome === "stuck") return { ...result, outcome: "findings" };
+        return result && (result.outcome === "again" || (result.outcome === "failed" && name === "pr.botReview")) ? undefined : result;
       },
     });
   return {
     botReview: botWait("pr.botReview"),
     botReviewOrFailure: botWait("pr.botReviewOrFailure"),
+    botRound: prWait({
+      name: "pr.botRound",
+      args: z.object({ pr: PrRef, after: z.number(), docs: z.boolean().nullish(), followUp: z.boolean().nullish(), capped: z.boolean().nullish() }),
+      outcomes: ["lgtm", "findings", "failed", "again", "follow", "stuck"],
+      key: "botReview",
+      prs,
+      decide(state, args) {
+        const result = decideBot(state, args, now());
+        const { followUp, state: said, at } = state.bot;
+        if (result || args.docs || !followUp) return result;
+        const arrived = said !== "none" && ms(at) > args.after && !followUp.running;
+        return arrived || args.followUp || now() - args.after >= ROUND_WAIT_MS ? { outcome: "follow", output: { requestedAt: args.after } } : undefined;
+      },
+    }),
+    botFollowUp: prWait({
+      name: "pr.botFollowUp",
+      args: z.object({ pr: PrRef, after: z.number().nullish(), repliedAt: z.number().nullish() }),
+      outcomes: ["ready", "again", "none"],
+      key: "botReview",
+      prs,
+      decide(state, { after, repliedAt }) {
+        const since = after ?? repliedAt;
+        if (!state.bot.followUp || since == null) return { outcome: "none" };
+        const result = decideBot(state, { after: since, followUp: true }, now());
+        return result && (result.outcome === "again" ? result : { outcome: "ready", output: { requestedAt: since, followUp: true } });
+      },
+    }),
     ci: prWait({
       name: "pr.ci",
       args: prArgs,

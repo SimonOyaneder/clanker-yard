@@ -458,6 +458,7 @@ function BotFindings({ findings, onAsk }: { findings: readonly BotFinding[]; onA
             <div className="min-w-0 flex-1 wrap-anywhere">
               {finding.path ? <code className="font-mono text-xs text-muted-foreground">{finding.path}{finding.line ? `:${finding.line}` : ""}</code> : null}
               <p className="whitespace-pre-wrap">{finding.text}</p>
+              {finding.insisted ? <p className="mt-1 whitespace-pre-wrap text-muted-foreground">El bot insiste: {finding.conversation?.at(-1)?.text}</p> : null}
             </div>
             <Button size="sm" variant="outline" onClick={() => onAsk(finding)}>Pedírselo al clanker</Button>
           </li>

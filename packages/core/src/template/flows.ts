@@ -200,17 +200,51 @@ export const PR_FEEDBACK: FlowDef = {
       args: { pr: "$run.params.pr" },
       on: { ok: "bot-wait", none: "ci-wait" },
     },
-    // Espera la review que pidió el paso anterior: la de código, o la de docs si viene de `docs-req` (`docs: true`).
+    // Espera la review que pidió el paso anterior: la de código, o la de docs si viene de `docs-req` (`docs: true`). Es
+    // el único nodo que entrega hallazgos: `bot-follow` vuelve aquí (`followUp: true`) cuando el bot ya decidió.
     "bot-wait": {
       type: "wait",
-      event: "pr.botReviewOrFailure",
-      args: { pr: "$run.params.pr", after: "$prev.requestedAt", docs: "$prev.docs" },
+      event: "pr.botRound",
+      args: { pr: "$run.params.pr", after: "$prev.requestedAt", docs: "$prev.docs", followUp: "$prev.followUp", capped: "$prev.capped" },
       timeoutSec: 540,
       on: {
         lgtm: "docs-req",
         findings: "triage",
         failed: { to: "bot-req", maxRounds: 2, exhausted: "bot-failed" },
+        again: { to: "bot-req", counter: "bot-again", maxRounds: 3, exhausted: { to: "ci-wait", note: "El bot no terminó de evaluar las respuestas" } },
+        follow: { to: "bot-follow", maxRounds: 6, exhausted: { to: "ci-wait", note: "El bot no terminó de evaluar las respuestas" } },
+        stuck: "bot-stuck",
         timeout: { to: "ci-wait", note: "El bot no respondió" },
+      },
+    },
+    // Un bot que administra sus threads evalúa las respuestas por su cuenta: puede aprobar sin otro pedido, o insistir en
+    // un thread sin publicar otra review. Con cualquier otro bot da `none` de inmediato.
+    "bot-follow": {
+      type: "wait",
+      event: "pr.botFollowUp",
+      args: { pr: "$run.params.pr", after: "$prev.requestedAt", repliedAt: "$prev.repliedAt" },
+      timeoutSec: 1800,
+      on: {
+        ready: "bot-wait",
+        again: { to: "bot-req", counter: "bot-again", maxRounds: 3, exhausted: { to: "ci-wait", note: "El bot no terminó de evaluar las respuestas" } },
+        none: "ci-wait",
+        timeout: { to: "ci-wait", note: "El bot no terminó de evaluar las respuestas" },
+      },
+    },
+    "bot-stuck": {
+      type: "gate",
+      question: "El bot de review sigue sin aprobar y ya no hay más que responderle sin decidir. ¿Qué hago?",
+      options: [
+        { id: "retry", label: "Otra vuelta de triage" },
+        { id: "continue", label: "Seguir con el CI" },
+        { id: "leave", label: "Terminar y revisar manualmente" },
+      ],
+      timeoutSec: 86_400,
+      default: "leave",
+      on: {
+        retry: "triage",
+        continue: "ci-wait",
+        leave: { to: "@done", note: "Desacuerdo con el bot de review: lo revisa una persona" },
       },
     },
     // Con el LGTM, el docs review del pack si el PR toca docs (`none` si no, o si ya lo aprobó en este head). Sus
@@ -248,9 +282,9 @@ export const PR_FEEDBACK: FlowDef = {
           to: "fix",
           counter: "external",
           maxRounds: "$run.params.externalRounds",
-          exhausted: { to: "reply", note: "Sin LGTM tras las rondas externas" },
+          exhausted: { to: "reply-last", note: "Sin LGTM tras las rondas externas" },
         },
-        reply: "reply",
+        reply: { to: "reply", maxRounds: 5, exhausted: { to: "reply-last", note: "El bot sigue sin aprobar tras varias respuestas" } },
       },
     },
     fix: {
@@ -293,10 +327,16 @@ export const PR_FEEDBACK: FlowDef = {
     "reply-fixed": {
       type: "action",
       action: "pr.reply",
-      args: { pr: "$run.params.pr", triage: "$triage", shas: "$fixups.byItem", rerequestBot: true },
+      args: { pr: "$run.params.pr", triage: "$triage", shas: "$fixups.byItem", rejected: "$fix.rejected", rerequestBot: true },
       on: { ok: "bot-wait" },
     },
     reply: {
+      type: "action",
+      action: "pr.reply",
+      args: { pr: "$run.params.pr", triage: "$triage" },
+      on: { ok: "bot-follow" },
+    },
+    "reply-last": {
       type: "action",
       action: "pr.reply",
       args: { pr: "$run.params.pr", triage: "$triage" },

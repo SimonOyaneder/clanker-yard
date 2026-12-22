@@ -749,7 +749,7 @@ function prMarkdown(pr: PrRow, title: string, body: string, state: PrState | und
       lines.push("", "## CI en rojo", ...state.ci.failing.map((check) => `- ${check}${state.ci.details?.[check]?.description ? `: ${state.ci.details[check]!.description}` : ""}`));
     }
     if (state.bot.state === "findings" && state.bot.findings.length > 0) {
-      lines.push("", "## Hallazgos del bot de review", ...state.bot.findings.map((f) => `- ${f.path ? `\`${f.path}${f.line ? `:${f.line}` : ""}\`: ` : ""}${f.text}`));
+      lines.push("", "## Hallazgos del bot de review", ...state.bot.findings.map((f) => `- ${f.path ? `\`${f.path}${f.line ? `:${f.line}` : ""}\`: ` : ""}${f.text}${f.insisted ? `\n  El bot insiste: ${f.conversation?.at(-1)?.text ?? ""}` : ""}`));
     }
     if (state.threads.unresolved > 0) lines.push("", `## Threads`, `Hay ${state.threads.unresolved} threads sin resolver en GitHub.`);
   }

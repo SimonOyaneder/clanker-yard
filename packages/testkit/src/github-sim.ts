@@ -117,11 +117,12 @@ export interface SimPr {
   thread(by: Who, body: string, opts?: { path?: string; line?: number; resolved?: boolean }): ThreadRef;
   /** Un thread de council: el primer comentario lleva el prefijo del council (por defecto, de la cuenta). */
   councilThread(body: string, opts?: { by?: Who; path?: string; line?: number }): ThreadRef;
+  /** Una respuesta en un thread. La del bot crea además una review suya con el cuerpo vacío, como en GitHub. */
   reply(thread: string, by: Who, body: string): void;
   resolve(thread: string, resolved?: boolean): void;
   /** Un comentario de la conversación del PR. */
   comment(by: Who, body: string): void;
-  check(name: string, outcome: CheckOutcome, opts?: { required?: boolean; sha?: string }): void;
+  check(name: string, outcome: CheckOutcome, opts?: { required?: boolean; sha?: string; externalId?: string }): void;
   status(context: string, state: StatusState, opts?: { required?: boolean; sha?: string }): void;
   /** Un solo check requerido (`ci`) en verde, rojo o en curso sobre el head actual. */
   ci(outcome: "green" | "red" | "pending", opts?: { name?: string }): void;
@@ -191,6 +192,8 @@ interface SimComment {
   createdAt: string;
   path?: string;
   line?: number;
+  /** La review que lo trajo. */
+  reviewId?: number;
 }
 interface SimThread {
   id: string;
@@ -374,6 +377,7 @@ export async function startGitHubSim(options: GitHubSimOptions): Promise<GitHubS
         author: withAvatar(c.author),
         createdAt: c.createdAt,
         ...(c.path === undefined ? {} : { path: c.path, line: c.line }),
+        ...(c.reviewId !== undefined && { pullRequestReview: { fullDatabaseId: String(c.reviewId) } }),
       })),
     },
   });
@@ -484,7 +488,7 @@ export async function startGitHubSim(options: GitHubSimOptions): Promise<GitHubS
 
   // --- escribir en el modelo (la API y los helpers comparten esto) ---
 
-  const newComment = (by: Who, body: string, extra: { path?: string; line?: number } = {}): SimComment => {
+  const newComment = (by: Who, body: string, extra: { path?: string; line?: number; reviewId?: number } = {}): SimComment => {
     const n = id();
     return { id: n, nodeId: `PRRC_kwDOfake${n}`, body, author: actor(by), createdAt: tick(), ...extra };
   };
@@ -543,11 +547,13 @@ export async function startGitHubSim(options: GitHubSimOptions): Promise<GitHubS
     // check o resolver un thread no (`docs/watch-updated-at.md`).
     const addReview = (by: Actor, state: ReviewState, body: string, sha: string) => {
       const submittedAt = tick();
-      pr.reviews.push({ id: id(), state, body, author: by, submittedAt, sha });
+      const reviewId = id();
+      pr.reviews.push({ id: reviewId, state, body, author: by, submittedAt, sha });
       pr.updatedAt = submittedAt;
+      return reviewId;
     };
-    const addThread = (by: Who, body: string, opts: { path?: string; line?: number; resolved?: boolean }): ThreadRef => {
-      const first = newComment(by, body, { path: opts.path ?? "src/index.ts", line: opts.line ?? 1 });
+    const addThread = (by: Who, body: string, opts: { path?: string; line?: number; resolved?: boolean; reviewId?: number }): ThreadRef => {
+      const first = newComment(by, body, { path: opts.path ?? "src/index.ts", line: opts.line ?? 1, reviewId: opts.reviewId });
       pr.updatedAt = first.createdAt;
       pr.threads.push(newThread(first, opts.resolved));
       return { id: `PRRT_kwDOfake${first.id}`, commentId: first.id };
@@ -557,7 +563,7 @@ export async function startGitHubSim(options: GitHubSimOptions): Promise<GitHubS
       if (!thread) throw new Error(`El PR #${pr.number} no tiene el thread ${threadId}.`);
       return thread;
     };
-    const check: SimPr["check"] = (checkName, outcome, { required = requiredChecks.has(checkName), sha = headSha(pr) } = {}) => {
+    const check: SimPr["check"] = (checkName, outcome, { required = requiredChecks.has(checkName), sha = headSha(pr), externalId } = {}) => {
       if (required) requiredChecks.add(checkName);
       setContext(pr, sha, {
         __typename: "CheckRun",
@@ -565,6 +571,7 @@ export async function startGitHubSim(options: GitHubSimOptions): Promise<GitHubS
         status: outcome === "pending" ? "IN_PROGRESS" : "COMPLETED",
         conclusion: outcome === "pending" ? null : (outcome.toUpperCase() as Exclude<Extract<RawContext, { __typename: "CheckRun" }>["conclusion"], null>),
         isRequired: required,
+        ...(externalId && { externalId }),
       });
     };
     return {
@@ -573,10 +580,10 @@ export async function startGitHubSim(options: GitHubSimOptions): Promise<GitHubS
       headSha: () => headSha(pr),
       botLgtm: ({ body = "LGTM", sha } = {}) => void addReview(actor(bot), "APPROVED", body, sha ?? headSha(pr)),
       botFindings(findings, { body = "", sha } = {}) {
-        addReview(actor(bot), "COMMENTED", body, sha ?? headSha(pr));
+        const reviewId = addReview(actor(bot), "COMMENTED", body, sha ?? headSha(pr));
         return findings.map((f) => {
           const finding = typeof f === "string" ? { body: f } : f;
-          return addThread(bot, finding.body, finding);
+          return addThread(bot, finding.body, { ...finding, reviewId });
         });
       },
       review: (by, state, { body = "", sha } = {}) => void addReview(actor(by), state, body, sha ?? headSha(pr)),
@@ -587,6 +594,7 @@ export async function startGitHubSim(options: GitHubSimOptions): Promise<GitHubS
         const reply = newComment(by, body, { path: thread.comments[0]!.path, line: thread.comments[0]!.line });
         thread.comments.push(reply);
         pr.updatedAt = reply.createdAt;
+        if (reply.author.login === bot) reply.reviewId = addReview(reply.author, "COMMENTED", "", headSha(pr));
       },
       resolve(threadId, resolved = true) {
         threadOf(threadId).resolved = resolved;

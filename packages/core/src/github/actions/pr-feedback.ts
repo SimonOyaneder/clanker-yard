@@ -10,7 +10,8 @@ import type { Packs } from "../../packs/packs";
 import type { Workspaces } from "../../workspaces/workspaces";
 import type { GitHubClient } from "../client";
 import { fetchPr, PrNotFoundError, type PrNode, type RawThread } from "../pr-query";
-import { answered, botOf, humanTest } from "../pr-state";
+import { isBotThread, isDocsThread, planRequest, readManaged } from "../bot-threads";
+import { answered, botOf, failedBotCheck, humanTest } from "../pr-state";
 
 // Lo que el core escribe en un PR además de publicarlo: comentarios, respuestas a threads, resolverlos y
 // pedirle review al bot (`docs/design.html#d-agents`, biblioteca de acciones). Todo sale con el token de
@@ -35,6 +36,7 @@ export interface PrFeedbackDeps {
   packs: Packs;
   /** Cómo se espera entre escrituras; los tests la reemplazan para no esperar. */
   pause?: (ms: number, signal: AbortSignal) => Promise<void>;
+  now?: () => number;
   /** Corre el comando de `ciRules.failureReport` y devuelve lo que imprimió; los tests lo reemplazan. */
   runReport?: (command: string, signal: AbortSignal) => Promise<string>;
 }
@@ -106,25 +108,41 @@ async function ensureComment(
  *
  * Antes de pedirla resuelve los threads de autores resolubles que ya tienen una respuesta con el prefijo de
  * comentarios y siguen abiertos (una respuesta a mano, o un paso que respondió y murió antes de resolver): el
- * bot no vuelve a revisar mientras sus threads sigan abiertos y contesta que los anteriores siguen vigentes.
+ * bot no vuelve a revisar mientras sus threads sigan abiertos y contesta que los anteriores siguen vigentes. Los que
+ * administra el bot (`reviewBot.threads`) no se tocan, y a ese bot no se le pide de nuevo lo que ya tiene en curso o
+ * no cambió (`planRequest`): `requestedAt` es entonces desde cuándo vale su respuesta, y `capped` que ya no se le
+ * puede pedir más sobre este head.
  */
-async function requestBot(target: Target, ctx: ActionCtx, write: ReturnType<typeof spaced>): Promise<{ requestedAt: number } | undefined> {
+async function requestBot(deps: PrFeedbackDeps, target: Target, ctx: ActionCtx, write: ReturnType<typeof spaced>): Promise<{ requestedAt: number; capped?: true; followUp?: true } | undefined> {
   const bot = target.pack.reviewBot;
   if (!bot) return undefined;
   return ctx.once("requestBot", async () => {
-    await resolveAnswered(target, write);
+    const node = await resolveAnswered(target, write);
+    const plan = planRequest(node, bot, { failedAt: failedBotCheck(node, target.pack).failedCheckStartedAt, now: (deps.now ?? Date.now)() });
+    if (plan.type === "wait") return { requestedAt: plan.requestedAt, ...(plan.capped && { capped: true as const }), ...(plan.followUp && { followUp: true as const }) };
     const comment = await postComment(target, bot.request.body, write);
     return { requestedAt: Date.parse(comment.created_at) };
   });
 }
 
-async function resolveAnswered(target: Target, write: ReturnType<typeof spaced>): Promise<void> {
+/** Los threads del bot de review que él mismo resuelve: los de código, salvo que en este PR haya demostrado que no. */
+function managedByBot(node: PrNode, { reviewBot }: ResolvedPack): (thread: RawThread) => boolean {
+  const managed = reviewBot && readManaged(node, reviewBot);
+  if (!managed) return () => false;
+  const legacy = new Set(managed.legacy.map((t) => t.thread.id));
+  return (thread) => isBotThread(thread, reviewBot) && !isDocsThread(node, reviewBot, thread) && !legacy.has(thread.id);
+}
+
+/** Devuelve el PR como estaba antes de resolver. */
+async function resolveAnswered(target: Target, write: ReturnType<typeof spaced>): Promise<PrNode> {
   const { client, owner, name, number, pack } = target;
   const node = await fetchPr(client, { owner, name }, number);
+  const managed = managedByBot(node, pack);
   for (const thread of node.reviewThreads) {
-    if (thread.isResolved || ownerOf(thread, pack) !== "resolvable" || !answered(thread, pack.conventions.commentPrefix)) continue;
+    if (thread.isResolved || ownerOf(thread, pack) !== "resolvable" || managed(thread) || !answered(thread, pack.conventions.commentPrefix)) continue;
     await resolveThread(client, thread, write);
   }
+  return node;
 }
 
 export const RESOLVE_THREAD = `mutation ResolveThread($id: ID!) { resolveReviewThread(input: { threadId: $id }) { thread { id isResolved } } }`;
@@ -182,7 +200,7 @@ const ResolveArgs = z.object({ pr: PrRef, thread: ThreadId });
 /**
  * `pr.resolveThread`: resuelve un thread solo si lo abrió un autor de `reviewBot.resolvableAuthors` del
  * pack. Los de humanos, los de council (cualquier autor) y los de cuentas que el pack no lista se
- * rechazan con outcome `refused` y `reason`, sin tocar GitHub.
+ * rechazan con outcome `refused` y `reason`, sin tocar GitHub, igual que los que administra el bot (`reviewBot.threads`).
  */
 export function prResolveThreadAction(deps: PrFeedbackDeps): ActionDef<typeof ResolveArgs> {
   return {
@@ -192,9 +210,11 @@ export function prResolveThreadAction(deps: PrFeedbackDeps): ActionDef<typeof Re
     effects: "remote",
     run: (args, ctx) =>
       onPr(deps, args.pr, async ({ client, owner, name, number, pack }) => {
-        const found = findThread(await fetchPr(client, { owner, name }, number), pack, args.thread);
+        const node = await fetchPr(client, { owner, name }, number);
+        const found = findThread(node, pack, args.thread);
         if (!found) return { outcome: "refused", output: { reason: `El PR no tiene un thread abierto por el comentario ${args.thread}.` } };
         if (found.owner !== "resolvable") return { outcome: "refused", output: { reason: `El thread es de ${found.owner}: el core no lo resuelve.` } };
+        if (managedByBot(node, pack)(found.thread)) return { outcome: "refused", output: { reason: "El thread lo administra el bot de review: lo resuelve él cuando acepta la respuesta." } };
         if (!found.thread.isResolved) await resolveThread(client, found.thread, spaced(deps, ctx.signal));
         return { outcome: "ok", output: {} };
       }),
@@ -208,7 +228,7 @@ const ReplyArgs = z.object({
    * llegó aquí sin triage del bot, p. ej. tras un CI rojo) no hay a quién responder.
    */
   triage: z
-    .object({ items: z.array(z.object({ id: ThreadId, reply: z.string().optional() })) })
+    .object({ items: z.array(z.object({ id: ThreadId, reply: z.string().optional(), fix: z.string().optional() })) })
     .nullish()
     .transform((triage) => triage ?? { items: [] }),
   /** El sha del fixup que arregló cada ítem (`pr.pushFixups`): sin `reply`, es lo que se le dice al thread. */
@@ -232,9 +252,11 @@ const ReplyArgs = z.object({
  * respondido (otra vuelta del flujo, tras un CI rojo) no se vuelve a responder. Un thread humano solo se
  * responde con el PR en draft. Cada respuesta lleva `<!-- clanker:clave -->` y se busca antes de publicar: un
  * reintento retoma sin duplicar. Un ítem que no es un thread del PR (un check de CI) o sin qué decir se
- * salta.
+ * salta. Un thread que administra el bot (`reviewBot.threads`) no se resuelve: se le dice qué se arregló, para que
+ * pueda evaluarlo, y no se le vuelve a responder mientras no conteste.
  *
- * Output: `{ replied, resolved, skipped: [{ id, reason }], requestedAt? }`; con `rerequestBot` y un bot
+ * Output: `{ replied, resolved, skipped: [{ id, reason }], repliedAt?, requestedAt?, capped? }`; `repliedAt` (ms) es desde
+ * cuándo se espera la decisión del bot sobre lo respondido (lo que recibe `pr.botFollowUp`); con `rerequestBot` y un bot
  * en el pack, `requestedAt` es cuándo se le volvió a pedir la review (lo que espera `pr.botReview`).
  */
 export function prReplyAction(deps: PrFeedbackDeps): ActionDef<typeof ReplyArgs> {
@@ -250,9 +272,13 @@ export function prReplyAction(deps: PrFeedbackDeps): ActionDef<typeof ReplyArgs>
         const write = spaced(deps, ctx.signal);
         const out = { replied: [] as string[], resolved: [] as string[], skipped: [] as { id: string; reason: string }[] };
 
+        const managed = managedByBot(node, pack);
+        const readings = new Map((pack.reviewBot && readManaged(node, pack.reviewBot)?.threads)?.map((t) => [t.thread.id, t.state]));
+        const answeredAt: number[] = [];
+
         const reasons = new Map(args.rejected.map(({ id, reason }) => [id, reason]));
 
-        for (const { id, reply } of args.triage.items) {
+        for (const { id, reply, fix } of args.triage.items) {
           const skip = (reason: string) => void out.skipped.push({ id, reason });
           const found = findThread(node, pack, id);
           if (!found) {
@@ -265,7 +291,9 @@ export function prReplyAction(deps: PrFeedbackDeps): ActionDef<typeof ReplyArgs>
           }
           const sha = args.shas[id];
           const reason = reasons.get(id);
-          const text = reason ?? (sha === undefined ? reply : `aplicado en ${sha.slice(0, 7)}`);
+          const ofBot = managed(found.thread);
+          const done = sha && (ofBot ? `fixed en ${sha.slice(0, 7)}${fix ? `, ${fix}` : ""}` : `aplicado en ${sha.slice(0, 7)}`);
+          const text = reason ?? done ?? reply;
           if (!text || cleanMessage(text) === "") {
             skip("sin sha del fixup ni razón que decir");
             continue;
@@ -273,14 +301,21 @@ export function prReplyAction(deps: PrFeedbackDeps): ActionDef<typeof ReplyArgs>
 
           const marker = markerOf(`${ctx.key}:${id}`);
           const comments = found.thread.comments.nodes;
-          const replied = comments.some((c) => c.body.includes(marker));
+          const previous = comments.find((c) => c.body.includes(marker));
+          const replied = previous !== undefined;
+          const state = readings.get(found.thread.id);
+          if (!replied && ofBot && (found.thread.isResolved || state === "awaiting" || state === "closed")) {
+            skip("el bot ya decidió sobre este thread o tiene una respuesta por evaluar");
+            continue;
+          }
           if (!replied && found.owner === "council" && answered(found.thread, pack.conventions.commentPrefix)) {
             skip("el thread de council ya tiene una respuesta");
             continue;
           }
+          let repliedAt = previous?.createdAt;
           if (!replied) {
             const body = `${withPrefix(pack, text)}\n\n${marker}`;
-            await write(() =>
+            const { data } = await write(() =>
               client.request("POST /repos/{owner}/{repo}/pulls/{pull_number}/comments/{comment_id}/replies", {
                 owner,
                 repo: name,
@@ -289,16 +324,18 @@ export function prReplyAction(deps: PrFeedbackDeps): ActionDef<typeof ReplyArgs>
                 body,
               }),
             );
+            repliedAt = z.object({ created_at: z.string() }).parse(data).created_at;
           }
           out.replied.push(id);
-          if (found.owner === "resolvable" && !found.thread.isResolved) {
+          if (ofBot && repliedAt) answeredAt.push(Date.parse(repliedAt));
+          if (found.owner === "resolvable" && !ofBot && !found.thread.isResolved) {
             await resolveThread(client, found.thread, write);
             out.resolved.push(id);
           }
         }
 
-        const requested = args.rerequestBot ? await requestBot(target, ctx, write) : undefined;
-        return { outcome: "ok", output: { ...out, ...requested } };
+        const requested = args.rerequestBot ? await requestBot(deps, target, ctx, write) : undefined;
+        return { outcome: "ok", output: { ...out, ...(answeredAt.length > 0 && { repliedAt: Math.min(...answeredAt) - 1 }), ...requested } };
       }),
   };
 }
@@ -515,7 +552,9 @@ const RequestBotArgs = z.object({ pr: PrRef });
 /**
  * `review.requestBot`: le pide review al bot del pack con su comentario (`reviewBot.request`, tal cual,
  * sin prefijo). Sin bot en el pack, o sin pack, el outcome es `none`. Output del `ok`: `{ requestedAt }`,
- * en ms desde epoch según el reloj de GitHub, que es el de las reviews que `pr.botReview` compara.
+ * en ms desde epoch según el reloj de GitHub, que es el de las reviews que `pr.botReview` compara. A un bot que
+ * administra sus threads no se le comenta de nuevo si no hace falta (`planRequest`); `capped` si ya se le pidió el
+ * máximo de rondas sobre este head.
  */
 export function reviewRequestBotAction(deps: PrFeedbackDeps): ActionDef<typeof RequestBotArgs> {
   return {
@@ -524,7 +563,7 @@ export function reviewRequestBotAction(deps: PrFeedbackDeps): ActionDef<typeof R
     outcomes: ["ok", "none"],
     effects: "remote",
     run: async (args, ctx: ActionCtx): Promise<ActionResult> => {
-      const requested = await onPr(deps, args.pr, (target) => requestBot(target, ctx, spaced(deps, ctx.signal)));
+      const requested = await onPr(deps, args.pr, (target) => requestBot(deps, target, ctx, spaced(deps, ctx.signal)));
       return requested ? { outcome: "ok", output: requested } : { outcome: "none" };
     },
   };
