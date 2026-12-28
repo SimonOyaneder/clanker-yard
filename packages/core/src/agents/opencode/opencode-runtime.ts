@@ -65,9 +65,13 @@ export interface OpencodeRuntimeOptions {
   pollMs?: number;
 }
 
+/** El error con que opencode termina una ejecución cuyo agente deja de escribir (lo insiste dos veces antes). */
+const EMPTY_RESPONSE = "empty-response";
+
 type Stop = { status: Exclude<RunStatus, "success">; message: string; resetsAt?: number };
 
-type End = { outcome: "succeeded" } | { outcome: "failed"; error: Stop } | { outcome: "interrupted"; reason: string };
+/** `afterReport`: un fallo que no invalida el reporte si ya se entregó. */
+type End = { outcome: "succeeded" } | { outcome: "failed"; error: Stop; afterReport?: boolean } | { outcome: "interrupted"; reason: string };
 
 /**
  * Lo que va pasando en una ejecución según sus eventos: el uso, el último texto, el reporte, los topes del adapter y
@@ -131,7 +135,7 @@ function createRunState({ spec, now, interrupt, emit, record }: {
       else if (t.retry.attempt > MAX_PROVIDER_RETRIES) stop({ status: "error", message: `opencode reintentó ${t.retry.attempt} veces sin éxito: ${t.retry.error.message}` });
     }
     if (t.blocked) stop({ status: "error", message: t.blocked });
-    if (t.end) markEnd(t.end.outcome === "failed" ? { outcome: "failed", error: statusOfError(t.end.error, now()) } : t.end);
+    if (t.end) markEnd(t.end.outcome === "failed" ? { outcome: "failed", error: statusOfError(t.end.error, now()), afterReport: t.end.error.type === EMPTY_RESPONSE } : t.end);
   }
 
   function conclude(): RunResult {
@@ -144,7 +148,8 @@ function createRunState({ spec, now, interrupt, emit, record }: {
         ...(stopped.status === "error_max_budget_usd" && report !== undefined ? { structured: report } : {}),
       };
     }
-    if (end?.outcome === "failed") return { ...base, ...end.error };
+    // Con el reporte entregado el agente ya terminó: que después no escriba nada no es un fallo.
+    if (end?.outcome === "failed" && !(end.afterReport && report !== undefined)) return { ...base, ...end.error };
     if (end?.outcome === "interrupted") return { ...base, status: "error", message: `opencode interrumpió la ejecución (${end.reason}) sin que el core lo pidiera.` };
     // Sin reporte el core lo trata como inválido y retoma la sesión pidiéndolo.
     return { ...base, status: "success", ...(report === undefined ? {} : { structured: report }) };
@@ -277,7 +282,7 @@ export function createOpencodeRuntime(options: OpencodeRuntimeOptions): AgentRun
           if (state.finished || info.time.idle === undefined || info.time.idle < prompted || info.outcome === undefined) return;
           state.markEnd(
             info.outcome === "failed"
-              ? { outcome: "failed", error: { status: "error", message: "opencode terminó con error (el detalle se perdió con los eventos)." } }
+              ? { outcome: "failed", error: { status: "error", message: "opencode terminó con error (el detalle se perdió con los eventos)." }, afterReport: true }
               : info.outcome === "interrupted"
                 ? { outcome: "interrupted", reason: "user" }
                 : { outcome: "succeeded" },

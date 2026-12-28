@@ -180,7 +180,7 @@ describe("un run", () => {
       const input = compileJsonSchema(tool.input);
       for (const report of reports) {
         const parsed = input.parse(report);
-        expect(await tool.execute(parsed)).toEqual({ content: "Reporte recibido. Terminaste: no hagas nada más." });
+        expect(await tool.execute(parsed)).toEqual({ content: "Reporte recibido. Terminaste: responde solo «Listo.» y no hagas nada más." });
       }
     }
   });
@@ -251,6 +251,50 @@ describe("cómo termina mal", () => {
     const { result } = await finish(await runtime.start(spec({ maxBudgetUsd: 0.5 })));
 
     expect(result).toMatchObject({ status: "error_max_budget_usd", structured: report });
+  });
+
+  test.each([
+    ["empty-response", "Response remained empty after two continuations", "success"],
+    ["provider.api", "boom", "error"],
+  ])("con el reporte entregado, terminar con %s (%s) es %s", async (type, message, status) => {
+    const { runtime } = runtimeWith((_text, server) => {
+      const s = server.sessionID;
+      server.emit(ev.started(s), ev.stepStarted(s, "msg_1"), ...ev.tool(s, "c1", "clanker_report", report), ev.stepEnded(s, "msg_1", "tool-calls"), ev.failed(s, { type, message }));
+    });
+
+    const { result } = await finish(await runtime.start(spec()));
+
+    expect(result.status).toBe(status);
+    expect(result.structured).toEqual(status === "success" ? report : undefined);
+  });
+
+  test("con el reporte entregado, un fallo que solo ve el sondeo no lo pierde", async () => {
+    const failing = createFakeOpencode((_text, server) => server.emit(ev.started(server.sessionID), ...ev.tool(server.sessionID, "c1", "clanker_report", report)));
+    const runtime = createOpencodeRuntime({
+      home,
+      baseEnv: { PATH: "/usr/bin", HOME: "/home/simon" },
+      launch: failing.launch,
+      api: () => {
+        const api = failing.api();
+        return { ...api, session: async (id) => ({ ...(await api.session(id)), time: { created: 0, updated: 0, idle: Date.now() + 1000 }, outcome: "failed" as const }) };
+      },
+      cli: () => Promise.reject(new Error("este test no usa el CLI")),
+      pollMs: 50,
+    });
+
+    const { result } = await finish(await runtime.start(spec()));
+
+    expect(result).toMatchObject({ status: "success", structured: report });
+  });
+
+  test("una respuesta vacía sin reporte sigue siendo un error", async () => {
+    const { runtime } = runtimeWith((_text, server) =>
+      server.emit(ev.started(server.sessionID), ev.failed(server.sessionID, { type: "empty-response", message: "Response remained empty after two continuations" })),
+    );
+
+    const { result } = await finish(await runtime.start(spec()));
+
+    expect(result).toMatchObject({ status: "error", message: expect.stringContaining("empty-response") });
   });
 
   test("lo que gasta un subagente cuenta para el total", async () => {
