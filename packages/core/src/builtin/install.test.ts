@@ -29,6 +29,7 @@ const ACTIONS = {
   "workspace.release": ["ok"],
   "workspace.discard": ["ok"],
   "workspace.syncBase": ["same", "rebased", "conflict"],
+  "workspace.changes": ["ok", "none"],
   "recipe.check": ["ok", "fail"],
   "pr.publish": ["ok", "replan", "local"],
   "pr.pushFixups": ["ok", "route"],

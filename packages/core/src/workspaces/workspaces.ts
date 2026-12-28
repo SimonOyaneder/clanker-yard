@@ -1776,6 +1776,26 @@ export function workspaceSyncBaseAction(workspaces: Workspaces): ActionDef<typeo
   };
 }
 
+const ChangesArgs = z.object({ ws: WorkspaceOutput });
+
+/**
+ * La acción `workspace.changes`: `ok` si el worktree tiene algo distinto de su base (commits, cambios sin commit,
+ * archivos nuevos o borrados) y `none` si está igual, o sea que no hay nada que revisar ni publicar.
+ */
+export function workspaceChangesAction(workspaces: Workspaces): ActionDef<typeof ChangesArgs> {
+  return {
+    name: "workspace.changes",
+    args: ChangesArgs,
+    outcomes: ["ok", "none"],
+    effects: "local",
+    async run({ ws }) {
+      workspaces.validate(ws);
+      const base = await workspaces.git(ws, "rev-parse", `${workspaces.baseSha(ws)}^{tree}`);
+      return { outcome: (await snapshotTree(ws.path)) === base.trim() ? "none" : "ok" };
+    },
+  };
+}
+
 const CombineBaseArgs = z.object({
   repo: RepoId,
   issueId: IssueId,

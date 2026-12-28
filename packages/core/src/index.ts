@@ -92,6 +92,7 @@ export {
   workspaceAcquireAction,
   workspaceAttachAction,
   workspaceReleaseAction,
+  workspaceChangesAction,
   workspaceSyncBaseAction,
   WorktreeSetupError,
 } from "./workspaces/workspaces";

@@ -95,7 +95,25 @@ export const DE_ISSUE_A_PR: FlowDef = {
       resumeFrom: "plan",
       brief: { plan: "$plan", notes: "$plan-check" },
       escalate: { counter: "review", from: 2, profileRole: "dev-escala" },
-      on: { ok: "checks" },
+      on: { ok: "changes" },
+    },
+    changes: {
+      type: "action",
+      action: "workspace.changes",
+      args: { ws: "$ws" },
+      on: { ok: "checks", none: "no-changes" },
+    },
+    "no-changes": {
+      type: "gate",
+      question: "El dev terminó sin cambiar nada, así que no hay PR que abrir. ¿Lo intenta de nuevo?",
+      contextFrom: "implement",
+      options: [
+        { id: "retry", label: "Volver a implementar" },
+        { id: "leave", label: "Terminar sin cambios" },
+      ],
+      timeoutSec: 86_400,
+      default: "leave",
+      on: { retry: { to: "implement", maxRounds: 2, exhausted: "@blocked" }, leave: "@blocked" },
     },
     checks: {
       type: "action",

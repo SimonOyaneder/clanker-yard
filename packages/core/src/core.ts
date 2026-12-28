@@ -94,6 +94,7 @@ import {
   workspaceCombineBaseAction,
   workspaceDiscardAction,
   workspaceReleaseAction,
+  workspaceChangesAction,
   workspaceSyncBaseAction,
 } from "./workspaces/workspaces";
 
@@ -330,6 +331,7 @@ export async function startCore(opts: StartCoreOptions): Promise<Core> {
   flows.registerAction(workspaceReleaseAction(workspaces));
   flows.registerAction(workspaceDiscardAction(workspaces));
   flows.registerAction(workspaceSyncBaseAction(workspaces));
+  flows.registerAction(workspaceChangesAction(workspaces));
   flows.registerAction(workspaceCombineBaseAction(workspaces));
   flows.registerAction(recipes.checkAction);
   flows.registerAction(commitsApplyAction({ workspaces, recipes }));

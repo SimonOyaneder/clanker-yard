@@ -1,8 +1,8 @@
 import { type ArtifactHash, type DecisionId, type Origin, type RunId, type StepRunId } from "@clanker/api";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lte } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
 import { closeDecision } from "../decisions/decisions";
 import { isRecord, type Defs } from "../defs/defs";
-import { agentSessions, decisions, runs, stepRuns } from "../store/schema";
+import { agentSessions, decisions, runs, stepRuns, stepUsage } from "../store/schema";
 import type { Store, Tx } from "../store/store";
 import { edgeFor, takeEdge } from "./edges";
 import {
@@ -70,8 +70,10 @@ export function unacceptedFindings(
 
 /** El resumen vive en la sesión, no en el output. Solo mostramos campos de diagnóstico, nunca el brief o el payload entero. */
 export function decisionContext(store: Store, id: StepRunId, hash: ArtifactHash | null | undefined, read: (hash: ArtifactHash) => unknown): string {
+  // Un resume que reusa la sesión la deja con el paso original: el paso que la retomó la ve por `step_usage`.
+  const used = store.db.select({ id: stepUsage.sessionId }).from(stepUsage).where(eq(stepUsage.stepRunId, id));
   const report = store.db.select({ report: agentSessions.report }).from(agentSessions)
-    .where(and(eq(agentSessions.stepRunId, id), isNotNull(agentSessions.report)))
+    .where(and(or(eq(agentSessions.stepRunId, id), inArray(agentSessions.id, used)), isNotNull(agentSessions.report)))
     .orderBy(desc(agentSessions.id)).get()?.report;
   const lines: string[] = [];
   if (isRecord(report) && typeof report.summary === "string") lines.push(report.summary.trim());

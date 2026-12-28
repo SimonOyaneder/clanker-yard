@@ -60,6 +60,7 @@ const SPECS: Record<string, StubSpec> = {
     effects: "local",
     outputs: { conflict: { conflicts: ["app/models/transfer.rb"], failures: "CONFLICT (content)" } },
   },
+  "workspace.changes": { kind: "action", outcomes: ["ok", "none"], effects: "local", outputs: {} },
   "recipe.check": {
     kind: "action",
     outcomes: ["ok", "fail"],

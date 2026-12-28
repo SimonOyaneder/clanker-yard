@@ -29,6 +29,7 @@ describe("de-issue-a-pr de punta a punta", () => {
       ["plan", "ok"],
       ["plan-check", "skipped"],
       ["implement", "ok"],
+      ["changes", "ok"],
       ["checks", "fail"],
       ["fix", "ok"],
       ["checks", "ok"],

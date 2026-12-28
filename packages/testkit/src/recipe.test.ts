@@ -18,6 +18,7 @@ import {
   PermanentActionError,
   repoScope,
   StaleLeaseError,
+  workspaceChangesAction,
   type ActionCtx,
   type Artifacts,
   type Recipes,
@@ -689,6 +690,25 @@ describe("recipe.check con slots", () => {
     await worktree({}, recipeWith());
 
     await expect(check()).rejects.toBeInstanceOf(PermanentActionError);
+  });
+});
+
+describe("workspace.changes", () => {
+  const changes = async () => (await workspaceChangesAction(workspaces).run({ ws: lease! }, ctx())).outcome;
+
+  test("none sin cambios, y ok con uno editado, nuevo, borrado o commiteado", async () => {
+    await worktree();
+    expect(await changes()).toBe("none");
+
+    write("app/nuevo.rb", "n\n");
+    expect(await changes()).toBe("ok");
+    rmSync(join(lease!.path, "app/nuevo.rb"));
+    expect(await changes()).toBe("none");
+
+    rmSync(join(lease!.path, "app/gone.rb"));
+    expect(await changes()).toBe("ok");
+    await workspaces.git(lease!, "commit", "-qam", "borra");
+    expect(await changes()).toBe("ok");
   });
 });
 
