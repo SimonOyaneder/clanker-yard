@@ -235,7 +235,8 @@ El core corre como proceso propio (`packages/core/src/main.ts`, bundle en `packa
 
 - El slot es del paso, no de la corrida: una corrida estacionada nunca conserva uno. `slots.recover()` suelta al arrancar todos los que tienen dueño.
 - `recipe.check` prepara el slot (`setup.guard` y `setup.slot`) solo si está `dirty`, lo preparó otro worktree o cambió el hash de `setup.slotKey`. Un `setup.slot` rojo deja el slot `dirty` y el paso en `fail`. `setup.worktree` corre al crear el worktree, sin slot; si falla, el worktree se borra.
-- Falta: `commits.apply` sigue recibiendo `slot` de quien lo llama y los agentes todavía no reciben un slot.
+- Un paso agent cuyo modo declara `testEnv` (en la plantilla: `implement`, `fix` y `council` del dev) toma un slot igual que `recipe.check` (`recipes.agentSlot`) y lo recibe en `brief.testEnv`; el motor lo suelta al terminar el paso. Si la preparación falla corre sin slot, con el `problem`.
+- Falta: `commits.apply` sigue recibiendo `slot` de quien lo llama.
 
 ## Circuit breakers
 

@@ -267,6 +267,7 @@ export async function startCore(opts: StartCoreOptions): Promise<Core> {
     enabled: enabledReviews, delayMinutes: () => reviewDelay, references: opts.incomingReview?.references,
     prefix: (name) => packs.packFor({ githubOrg: name.split("/")[0] }).conventions.councilPrefix ?? "" });
   const stepBrief = createStepBriefs({ store, workspaces, briefs: createBriefs({ workspaces, artifacts }), artifacts, issues, learnings, trackers, projects });
+  const recipes = createRecipes({ store, defs, workspaces, artifacts, slots, fake: opts.recipeResults });
   const flows = createFlows({
     store,
     environment: { breakers, runtimeOf: runtimes.idFor },
@@ -278,6 +279,10 @@ export async function startCore(opts: StartCoreOptions): Promise<Core> {
     workspaceOf: (id) => workspaces.held(id) ?? incoming.workspace(id),
     roundChange,
     handOverWorkspaces: workspaces.handOver,
+    agentSlotFor: async ({ lineage, ...ctx }) => {
+      const held = lineage.map((id) => workspaces.held(id)).find((w) => w !== undefined);
+      return held && recipes.agentSlot(held, ctx);
+    },
     briefFor: async (request) => incoming.brief(request) ?? stepBrief(request),
     bootId,
     // Con Watch avisando por `signal`, el sondeo de un wait es solo la red de seguridad (cuesta GraphQL).
@@ -323,7 +328,6 @@ export async function startCore(opts: StartCoreOptions): Promise<Core> {
     if (state.state === "merged" || state.state === "closed") cleanup.request();
   };
   const prCache = createPrCache({ store, repos, packs, prs, onChange: onPrChange });
-  const recipes = createRecipes({ store, defs, workspaces, artifacts, slots, fake: opts.recipeResults });
   flows.registerAction(workspaceAcquireAction(workspaces));
   flows.registerAction(incoming.snapshot);
   flows.registerAction(incoming.draft);

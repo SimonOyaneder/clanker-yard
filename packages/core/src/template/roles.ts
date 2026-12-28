@@ -31,6 +31,7 @@ function mode(spec: {
   outcomes: string[];
   session: RoleMode["session"];
   learnings?: boolean;
+  testEnv?: boolean;
 }): RoleMode {
   return {
     instructions: spec.instructions,
@@ -39,6 +40,7 @@ function mode(spec: {
     outcomes: spec.outcomes,
     session: spec.session,
     ...(spec.learnings && { learnings: true }),
+    ...(spec.testEnv && { testEnv: true }),
   };
 }
 
@@ -69,6 +71,7 @@ const dev = Role.parse({
       outcomes: ["ok"],
       session: "resume",
       learnings: true,
+      testEnv: true,
     }),
     fix: mode({
       instructions: prompts.DEV_FIX,
@@ -77,6 +80,7 @@ const dev = Role.parse({
       outcomes: ["ok"],
       session: "resume-if-warm",
       learnings: true,
+      testEnv: true,
     }),
     council: mode({
       instructions: prompts.DEV_COUNCIL,
@@ -84,6 +88,7 @@ const dev = Role.parse({
       report: DevWorkReport,
       outcomes: ["ok"],
       session: "new",
+      testEnv: true,
     }),
     conflict: mode({
       instructions: prompts.DEV_CONFLICT,

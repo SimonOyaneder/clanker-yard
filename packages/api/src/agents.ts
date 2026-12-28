@@ -94,6 +94,8 @@ export const RoleMode = z.object({
    * demás modos el reporte no admite `learnings` y el core ignora los que lleguen.
    */
   learnings: z.boolean().optional(),
+  /** El agente corre comandos del repo: el core le toma un slot de la receta mientras dura el paso y se lo pasa en `Brief.testEnv`. */
+  testEnv: z.boolean().optional(),
 });
 export type RoleMode = z.infer<typeof RoleMode>;
 
@@ -176,6 +178,13 @@ export const AgentOptions = z.object({
 });
 export type AgentOptions = z.infer<typeof AgentOptions>;
 
+/** El entorno aislado de tests de un paso agent: el slot de la receta ya preparado, o por qué no se pudo preparar. */
+export const BriefTestEnv = z.union([
+  z.object({ env: z.record(z.string(), z.string()), wrap: z.string().optional() }),
+  z.object({ problem: z.string() }),
+]);
+export type BriefTestEnv = z.infer<typeof BriefTestEnv>;
+
 /** El sobre que el core arma para cualquier rol. */
 export const Brief = z.object({
   run: z.object({
@@ -196,6 +205,8 @@ export const Brief = z.object({
   learnings: z.array(z.string()).optional(),
   /** Propuestos pendientes de revisar; solo los trae el brief de un rol que propone, para no repetirlos. */
   proposedLearnings: z.array(z.string()).optional(),
+  /** Solo en un modo con `testEnv` y un repo cuya receta define `slots`. */
+  testEnv: BriefTestEnv.optional(),
   /** Lo valida `modes[mode].payload`. */
   payload: z.unknown(),
 });

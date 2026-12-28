@@ -6,6 +6,7 @@ import {
   type AgentRuntimeId,
   type ArtifactHash,
   type Brief,
+  type BriefTestEnv,
   type DecisionId,
   type Node,
   type Origin,
@@ -26,6 +27,7 @@ import type { Defs } from "../defs/defs";
 import { MAX_PROPOSED_PER_STEP } from "../learnings/criteria";
 import { proposeLearning } from "../learnings/learnings";
 import { recordRunMetrics } from "../metrics/record";
+import type { AgentSlot } from "../recipe/recipe";
 import { microsToUsd, newId, usdToMicros } from "../store/conventions";
 import { actionEffects, agentSessions, decisions, projects, runs, stepRuns, stepUsage, type DefPin } from "../store/schema";
 import type { Store, Tx } from "../store/store";
@@ -203,6 +205,8 @@ export interface EngineDeps extends SubjectsDeps {
    * el brief. Sin esto el brief lleva solo el payload del nodo.
    */
   briefFor?: (request: StepBriefRequest) => Promise<Brief>;
+  /** El slot de entorno de un paso agent cuyo modo pide `testEnv`; el motor lo suelta al terminar el paso. */
+  agentSlotFor?: (request: { runId: RunId; stepId: StepRunId; signal: AbortSignal; lineage: RunId[] }) => Promise<AgentSlot | undefined>;
   /** Árbol que verán las ramas y si cambió desde su última evaluación. Sin comparador no se reutiliza un ok sensible. */
   roundChange?: (cwd: string, previous?: string) => Promise<{ snapshot: string; changed: boolean }>;
   /**
@@ -339,7 +343,7 @@ interface BranchState {
 const DISPATCH_SCOPE = "flows.dispatch";
 
 export function createEngine(deps: EngineDeps): Engine {
-  const { store, defs, agents, artifacts, actions, consolidators, waits, workspaceOf, briefFor, environment, now = Date.now } = deps;
+  const { store, defs, agents, artifacts, actions, consolidators, waits, workspaceOf, briefFor, agentSlotFor, environment, now = Date.now } = deps;
   const maxAgents = deps.maxAgents ?? DEFAULT_MAX_AGENTS;
   const probeEveryMs = (deps.probeEverySec ?? DEFAULT_PROBE_EVERY_SEC) * 1000;
   const bootId = deps.bootId ?? newId("boot");
@@ -1054,12 +1058,7 @@ export function createEngine(deps: EngineDeps): Engine {
     try {
       result = await raceAbort(action.run(args.data, ctx), signal);
     } catch (error) {
-      if (signal.reason instanceof StepTimeout) return timedOut(signal.reason);
-      if (error instanceof EnvironmentError) {
-        environment?.breakers.trip({ scope: error.scope, cause: "environment", reason: error.message });
-        return deferUntil(error.message, now() + ENVIRONMENT_BACKOFF_MS);
-      }
-      return error instanceof PermanentActionError ? permanent(error.message) : { kind: "failed", error: messageOf(error) };
+      return fromThrown(error, signal);
     }
     if (!action.outcomes.includes(result.outcome)) {
       return permanent(`La acción "${node.action}" devolvió el outcome "${result.outcome}", que no declara (${action.outcomes.join(", ")}).`);
@@ -1071,7 +1070,37 @@ export function createEngine(deps: EngineDeps): Engine {
     return { kind: "outcome", outcome: result.outcome, output: result.output };
   }
 
+  /** Lo que lanzó una acción, o la preparación del entorno de un agente. */
+  function fromThrown(error: unknown, signal: AbortSignal): Settled {
+    if (signal.reason instanceof StepTimeout) return timedOut(signal.reason);
+    if (error instanceof EnvironmentError) {
+      environment?.breakers.trip({ scope: error.scope, cause: "environment", reason: error.message });
+      return deferUntil(error.message, now() + ENVIRONMENT_BACKOFF_MS);
+    }
+    return error instanceof PermanentActionError ? permanent(error.message) : { kind: "failed", error: messageOf(error) };
+  }
+
   async function performAgent(job: Job, payload: unknown, signal: AbortSignal): Promise<Settled> {
+    const { run, step, node } = job;
+    const roleDef = node.type === "agent" ? run.roles[node.role] : undefined;
+    const role = roleDef && Role.safeParse(defs.get("role", roleDef.id, roleDef.version)?.body);
+    if (!agentSlotFor || node.type !== "agent" || !role?.success || role.data.modes[node.mode]?.testEnv !== true) {
+      return launchAgent(job, payload, signal);
+    }
+    let slot: AgentSlot | undefined;
+    try {
+      slot = await agentSlotFor({ runId: run.id, stepId: step.id, signal, lineage: lineage(run) });
+    } catch (error) {
+      return fromThrown(error, signal);
+    }
+    try {
+      return await launchAgent(job, payload, slot?.lost ? AbortSignal.any([signal, slot.lost]) : signal, slot?.testEnv);
+    } finally {
+      slot?.release();
+    }
+  }
+
+  async function launchAgent(job: Job, payload: unknown, signal: AbortSignal, testEnv?: BriefTestEnv): Promise<Settled> {
     const { run, step, node } = job;
     if (node.type !== "agent") throw new Error("performAgent recibió un nodo que no es un agente.");
     const workspace = workspaceFor(run);
@@ -1084,9 +1113,10 @@ export function createEngine(deps: EngineDeps): Engine {
     const roleBody = Role.safeParse(defs.get("role", roleDef.id, roleDef.version)?.body);
     const proposesLearnings = roleBody.success && roleBody.data.modes[node.mode]?.learnings === true;
     const briefRun: Brief["run"] = { id: run.id, subject: { type: run.subjectType, id: run.subjectId }, round: step.round, attempt: step.attempt };
-    const brief: Brief = briefFor
+    const prepared: Brief = briefFor
       ? await briefFor({ run: briefRun, nodeId: step.nodeId, visit: step.visit, mode: node.mode, role: node.role, proposesLearnings, projectId: run.projectId ?? undefined, payload, lineage: lineage(run) })
       : { run: briefRun, worktree: workspace.path, base: workspace.base, mode: node.mode, artifacts: {}, payload };
+    const brief: Brief = testEnv ? { ...prepared, testEnv } : prepared;
     const reopened = step.error === null ? undefined : REOPENED[step.error];
     // Tras pasarse del tope el paso reintenta con el perfil escalado y una sesión nueva con handoff.
     const escalated = step.error === ESCALATED;

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { Recipe, renderTemplate, templateVariables, type RunId, type TemplateVars } from "@clanker/api";
+import { type BriefTestEnv, Recipe, renderTemplate, templateVariables, type RunId, type TemplateVars } from "@clanker/api";
 import { desc, eq, inArray, sql } from "drizzle-orm";
 import * as z from "zod";
 import type { Artifacts } from "../artifacts/artifacts";
@@ -54,6 +54,22 @@ export interface Recipes {
     opts: { files: string[]; slot?: number },
     ctx: ActionCtx,
   ): Promise<CommandRun>;
+  /**
+   * El slot de entorno de un paso agent que trabaja en `ws`, ya preparado: lo toma del pool del carril de su
+   * corrida y es suyo hasta `release`. `undefined` si la receta no define `slots` (o con el runtime `fake`, que no
+   * corre comandos). Si la preparación falla suelta el slot y entrega el `problem`: el agente puede ser quien la arregla.
+   */
+  agentSlot(ws: WorkspaceRef, ctx: StepCtx): Promise<AgentSlot | undefined>;
+}
+
+/** Lo que un comando de la receta necesita saber del paso que lo corre. */
+type StepCtx = Pick<ActionCtx, "runId" | "stepId" | "signal">;
+
+export interface AgentSlot {
+  testEnv: BriefTestEnv;
+  /** Se aborta si el slot se perdió: el agente debe detenerse. */
+  lost?: AbortSignal;
+  release(): void;
 }
 
 const CheckArgs = z.object({
@@ -226,7 +242,7 @@ export function createRecipes({ store, defs, workspaces, artifacts, slots, fake 
    * Los `requires` de la receta son el entorno del repo: si alguno no responde el problema no es del paso ni
    * del código del agente, así que abre el breaker `repo:<id>` (`EnvironmentError`) en vez de dar un check rojo.
    */
-  async function assertRequires(ws: WorkspaceRef, recipe: Recipe, slot: number | undefined, ctx: ActionCtx): Promise<void> {
+  async function assertRequires(ws: WorkspaceRef, recipe: Recipe, slot: number | undefined, ctx: StepCtx): Promise<void> {
     if (recipe.requires.length === 0) return;
     const { render, env } = rendering(ws, recipe, { slot, files: [] });
     const down = await failedRequires(
@@ -241,7 +257,7 @@ export function createRecipes({ store, defs, workspaces, artifacts, slots, fake 
   }
 
   /** El slot del pool del carril de la corrida, para el worktree `ws`. */
-  function acquireSlot(ws: WorkspaceRef, pools: NonNullable<Recipe["slots"]>, ctx: ActionCtx): Promise<SlotLease> {
+  function acquireSlot(ws: WorkspaceRef, pools: NonNullable<Recipe["slots"]>, ctx: StepCtx): Promise<SlotLease> {
     const run = store.db.select({ lane: runs.lane }).from(runs).where(eq(runs.id, ctx.runId)).get();
     const workspace = store.db.select({ repoId: workspacesTable.repoId }).from(workspacesTable).where(eq(workspacesTable.id, ws.workspaceId)).get();
     if (!run || !workspace) {
@@ -262,7 +278,7 @@ export function createRecipes({ store, defs, workspaces, artifacts, slots, fake 
     ws: WorkspaceRef,
     recipe: Recipe,
     lease: SlotLease,
-    ctx: ActionCtx,
+    ctx: StepCtx,
   ): Promise<string | undefined> {
     const setup = recipe.setup;
     if (!setup || setup.slot.length === 0) return undefined;
@@ -357,7 +373,37 @@ export function createRecipes({ store, defs, workspaces, artifacts, slots, fake 
     },
   };
 
-  return { read: readRecipe, checkAction, runCommand };
+  async function agentSlot(ws: WorkspaceRef, ctx: StepCtx): Promise<AgentSlot | undefined> {
+    if (fake) return undefined;
+    let recipe;
+    try {
+      recipe = readRecipe(ws.path);
+    } catch (error) {
+      return { testEnv: { problem: messageOf(error) }, release() {} };
+    }
+    if (!recipe?.slots) return undefined;
+    const lease = await acquireSlot(ws, recipe.slots, ctx);
+    const release = () => slots.release(lease);
+    try {
+      const slotCtx = { ...ctx, signal: AbortSignal.any([ctx.signal, lease.lost]) };
+      await assertRequires(ws, recipe, lease.idx, slotCtx);
+      const problem = await prepareSlot(ws, recipe, lease, slotCtx).catch((error: unknown) => {
+        if (error instanceof PermanentActionError) return error.message;
+        throw error;
+      });
+      if (problem !== undefined) {
+        release();
+        return { testEnv: { problem }, release() {} };
+      }
+      const { env, wrap } = rendering(ws, recipe, { slot: lease.idx, files: [] });
+      return { testEnv: { env, ...(wrap[0] !== undefined && { wrap: wrap[0] }) }, lost: lease.lost, release };
+    } catch (error) {
+      release();
+      throw error;
+    }
+  }
+
+  return { read: readRecipe, checkAction, runCommand, agentSlot };
 }
 
 /** El hash de los archivos de `setup.slotKey` en `dir`: nombre y contenido de cada uno, o que no existe. */

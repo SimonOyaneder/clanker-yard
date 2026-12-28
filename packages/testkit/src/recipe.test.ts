@@ -691,6 +691,68 @@ describe("recipe.check con slots", () => {
 
     await expect(check()).rejects.toBeInstanceOf(PermanentActionError);
   });
+
+  describe("agentSlot", () => {
+    const agentSlot = (signal?: AbortSignal) => recipes.agentSlot(lease!, ctx(signal));
+
+    test("entrega el entorno y el wrap del slot preparado, y es del agente hasta release", async () => {
+      await worktree({}, { ...recipeWith(), wrap: "nice -n {{slot}}" });
+      seedRun("dev");
+
+      const slot = await agentSlot();
+
+      expect(slot?.testEnv).toEqual({ env: { DB: "db_1" }, wrap: "nice -n 1" });
+      expect(setupRuns()).toBe(1);
+      expect(slotRow(1)).toMatchObject({ holder: runId, workspaceId: lease!.workspaceId, dirty: 0 });
+      expect(slots.tryAcquire({ repoId: "repo_r1", lane: "dev", runId: newId("run"), pools })?.idx).toBe(2);
+
+      slot!.release();
+      expect(slotRow(1).holder).toBeNull();
+      // Los checks que siguen reusan el slot ya preparado.
+      expect((await check()).outcome).toBe("ok");
+      expect(setupRuns()).toBe(1);
+    });
+
+    test.each([
+      ["un setup.slot rojo", { slot: ["echo roto >&2; exit 3"] }, "[setup.slot] echo roto >&2; exit 3 exit 3\nroto"],
+      ["un guard que no calza", { guard: { run: "printf otra_db", expect: "db_{{slot}}" } }, 'se esperaba "db_1" y salió "otra_db"'],
+    ])("%s suelta el slot y le cuenta el problema al agente, sin entorno", async (_name, setup, problem) => {
+      await worktree({}, recipeWith(setup));
+      seedRun("dev");
+
+      const slot = await agentSlot();
+
+      expect(slot?.testEnv).toEqual({ problem: expect.stringContaining(problem) });
+      expect(slotRow(1).holder).toBeNull();
+    });
+
+    test("un servicio caído es un error de entorno y suelta el slot", async () => {
+      await worktree({}, { ...recipeWith(), requires: [{ name: "Postgres", check: "exit 2" }] });
+      seedRun("dev");
+
+      await expect(agentSlot()).rejects.toBeInstanceOf(EnvironmentError);
+      expect(slotRow(1).holder).toBeNull();
+    });
+
+    test("cancelar el paso mientras espera un slot libre deja de esperar", async () => {
+      await worktree({}, recipeWith());
+      seedRun("dev");
+      for (let i = 0; i < pools.dev; i++) slots.tryAcquire({ repoId: "repo_r1", lane: "dev", runId: newId("run"), pools });
+      const controller = new AbortController();
+      const waiting = agentSlot(controller.signal);
+
+      controller.abort(new Error("cancelada"));
+
+      await expect(waiting).rejects.toThrow("cancelada");
+    });
+
+    test("una receta sin slots, o un repo sin receta, no entrega nada", async () => {
+      await worktree({}, { version: 1, commands: { t: "true" }, checks: ["t"] });
+      expect(await agentSlot()).toBeUndefined();
+      rmSync(join(lease!.path, ".clanker/recipe.json"));
+      expect(await agentSlot()).toBeUndefined();
+    });
+  });
 });
 
 describe("workspace.changes", () => {
