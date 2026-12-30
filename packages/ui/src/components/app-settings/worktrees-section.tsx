@@ -1,4 +1,4 @@
-import type { Worktree, WorkspaceId } from "@clanker/api"
+import { worktreeBytes, type Worktree, type WorkspaceId } from "@clanker/api"
 import { useState } from "react"
 import { toast } from "sonner"
 import { useAppData } from "@/app-data"
@@ -14,13 +14,13 @@ const STATE: Record<Worktree["state"], string> = { creating: "creándose", lease
 const PR_STATE: Record<NonNullable<Worktree["pr"]>["state"], string> = { open: "abierto", closed: "cerrado", merged: "mergeado", local: "local" }
 const prOf = (w: Worktree) => (w.pr === null ? "sin PR" : `PR ${w.pr.number === null ? "local" : `#${w.pr.number}`} ${PR_STATE[w.pr.state]}`)
 
-/** Lo que borra "Limpiar terminados": los archivados (su PR se mergeó o cerró) que no perderían trabajo. */
+const size = (bytes: number) => bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GiB` : `${Math.ceil(bytes / 1024 ** 2)} MiB`
+
+/** Lo que borra "Limpiar terminados": los archivados que no perderían trabajo. */
 export const finishedWorktrees = (worktrees: Worktree[]) => worktrees.filter((w) => w.state === "archived" && w.blocked === null)
 
 type Pending = { kind: "finished"; ids: WorkspaceId[] } | { kind: "one"; worktree: Worktree }
 
-// Los worktrees que creó el core. Los de PRs mergeados se borran solos; aquí se limpian a mano los terminados que
-// aún no vencen y los que no se van a borrar solos (sin PR, o con el PR abierto). Nunca se borra trabajo sin pushear.
 export function WorktreesSection() {
   const appData = useAppData()
   const query = useLiveQuery("worktrees", () => appData.worktrees(), { on: ["lease.*", "pr.merged"] })
@@ -44,18 +44,20 @@ export function WorktreesSection() {
   }
 
   const finished = query.data ? finishedWorktrees(query.data) : []
+  const reclaimable = worktreeBytes(finished)
 
   return (
     <Section
       id="worktrees"
       title="Worktrees"
-      description="Las copias de trabajo que crea el core para cada branch. Cuando su PR se mergea se borran solas; las de un PR cerrado sin merge, a los 7 días. Nunca se borra una en uso ni una con trabajo sin pushear."
+      description="Yard borra cada copia al mergear su PR. Si el PR se cierra sin merge o la copia queda libre sin PR, espera 7 días. Conserva las copias en uso o con trabajo pendiente."
     >
       {query.data ? (
         <>
           <div className="flex flex-wrap items-center gap-3">
             <span className="text-[13px] text-muted-foreground">
-              {query.data.length === 1 ? "1 worktree" : `${query.data.length} worktrees`}, {finished.length === 1 ? "1 terminado" : `${finished.length} terminados`} que se pueden borrar.
+              {query.data.length === 1 ? "1 worktree" : `${query.data.length} worktrees`} · {finished.length === 1 ? "1 terminado disponible para borrar" : `${finished.length} terminados disponibles para borrar`}
+              {finished.length > 0 && reclaimable !== null ? ` · Puedes liberar unos ${size(reclaimable)}` : ""}
             </span>
             <Button size="sm" variant="outline" className="max-lg:min-h-9" disabled={finished.length === 0 || busy} onClick={() => setPending({ kind: "finished", ids: finished.map((w) => w.id) })}>
               Limpiar terminados
@@ -73,7 +75,8 @@ export function WorktreesSection() {
                       <Pill className="bg-muted">{STATE[w.state]}</Pill>
                     </div>
                     <span className="text-xs text-muted-foreground">
-                      {w.repo} · {prOf(w)}
+                      {w.repo} · {prOf(w)}{w.sizeBytes != null ? ` · ${size(w.sizeBytes)}` : ""}
+                      {w.retained ? " · Venció el plazo de 7 días" : ""}
                       {w.blocked !== null ? ` · se conserva: ${w.blocked}` : ""}
                     </span>
                   </div>

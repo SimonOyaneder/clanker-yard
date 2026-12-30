@@ -1,5 +1,7 @@
 import type { RepoId, Worktree, WorktreeRemoval, WorkspaceId } from "@clanker/api";
 import { existsSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { git, isAncestor, tryGit } from "../git/git";
 import { pullRequests, repos, workspaces } from "../store/schema";
@@ -18,11 +20,23 @@ export const ARCHIVE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 const REMOTE = "origin";
 const WORKTREE_LOCK_REASON = "clanker-yard";
+const exec = promisify(execFile);
+
+/** Tamaño asignado, incluidos los archivos ignorados. Una medición fallida no impide listar. */
+async function diskBytes(path: string): Promise<number | null> {
+  try {
+    const { stdout } = await exec("/usr/bin/du", ["-sk", path], { timeout: 10_000 });
+    const bytes = Number(stdout.split(/\s+/)[0]) * 1024;
+    return Number.isSafeInteger(bytes) && bytes >= 0 ? bytes : null;
+  } catch {
+    return null;
+  }
+}
 
 type Row = typeof workspaces.$inferSelect;
 
 export interface CleanupResult {
-  /** `idle` que pasaron a `archived` porque su PR se mergeó o cerró. */
+  /** Libres sin PR vencidos o con todos sus PRs terminados. */
   archived: number;
   /** `archived` que volvieron a `idle` porque su PR se reabrió. */
   reopened: number;
@@ -62,8 +76,17 @@ export function createArchive({ store, repoConfig, now, withRepoLock }: ArchiveD
       const free = isNull(workspaces.holderRunId);
       for (const row of db.select().from(workspaces).where(and(eq(workspaces.state, "idle"), free)).all()) {
         const pulls = pullsOf(db, row);
-        if (pulls.length === 0 || hasOpenPull(pulls)) continue;
-        db.update(workspaces).set({ state: "archived", archivedAt: now() }).where(eq(workspaces.id, row.id)).run();
+        if (hasOpenPull(pulls)) continue;
+        const withoutPr = pulls.length === 0;
+        if (withoutPr) {
+          // Los worktrees anteriores a la migración tienen una semana completa desde la primera pasada.
+          if (row.idleSince === null) {
+            db.update(workspaces).set({ idleSince: now() }).where(eq(workspaces.id, row.id)).run();
+            continue;
+          }
+          if (row.idleSince > now() - ARCHIVE_TTL_MS) continue;
+        }
+        db.update(workspaces).set({ state: "archived", archivedAt: withoutPr ? row.idleSince : now(), idleSince: null }).where(eq(workspaces.id, row.id)).run();
         archived++;
       }
       for (const row of db.select().from(workspaces).where(and(eq(workspaces.state, "archived"), free)).all()) {
@@ -210,7 +233,10 @@ export function createArchive({ store, repoConfig, now, withRepoLock }: ArchiveD
       out.push(
         ...(await Promise.all(
           chunk.map(async ({ ws, repo }) => {
-            const blocked = busy(ws) ?? (await unpushedWork(ws, repoConfig(ws.repoId), existsSync(ws.path)).catch((error: unknown) => `no se pudo revisar: ${error instanceof Error ? error.message : String(error)}`));
+            const [sizeBytes, blocked] = await Promise.all([
+              diskBytes(ws.path),
+              busy(ws) ?? unpushedWork(ws, repoConfig(ws.repoId), existsSync(ws.path)).catch((error: unknown) => `no se pudo revisar: ${error instanceof Error ? error.message : String(error)}`),
+            ]);
             return {
               id: ws.id as WorkspaceId,
               repoId: ws.repoId,
@@ -220,6 +246,8 @@ export function createArchive({ store, repoConfig, now, withRepoLock }: ArchiveD
               state: ws.state,
               runId: ws.holderRunId,
               archivedAt: ws.archivedAt,
+              sizeBytes,
+              retained: ws.state === "archived" && ws.archivedAt !== null && ws.archivedAt <= now() - ARCHIVE_TTL_MS && blocked != null,
               pr: prOf(ws),
               blocked: blocked ?? null,
             };

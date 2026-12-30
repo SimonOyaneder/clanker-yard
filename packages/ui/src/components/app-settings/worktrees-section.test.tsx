@@ -49,7 +49,14 @@ test("lista cada worktree con su PR y deshabilita Borrar en el que perdería tra
   expect(within(row("ba-9214-desacoplar-spei")).getByText(/se conserva: tiene commits sin pushear/)).toBeTruthy()
   expect(within(row("ba-9214-desacoplar-spei")).getByRole("button", { name: "Borrar" }).hasAttribute("disabled")).toBe(true)
   expect(within(row("ba-10084-evitar-recrear-cuentas")).getByRole("button", { name: "Borrar" }).hasAttribute("disabled")).toBe(false)
-  expect(screen.getByText(/3 worktrees, 1 terminado que se pueden borrar/)).toBeTruthy()
+  expect(screen.getByText(/3 worktrees · 1 terminado disponible para borrar/)).toBeTruthy()
+})
+
+test("avisa qué copia venció y estima solo el espacio que libera Limpiar terminados", async () => {
+  const rows = await createMemoryAppData().worktrees()
+  setup({ worktrees: async () => rows.map((w) => ({ ...w, retained: !!w.blocked, sizeBytes: 128 * 1024 ** 2 })) })
+  await screen.findByText(/Puedes liberar unos 128 MiB/)
+  expect(within(row("ba-9214-desacoplar-spei")).getByText(/128 MiB · Venció el plazo de 7 días/)).toBeTruthy()
 })
 
 test("Limpiar terminados borra solo los terminados que se pueden borrar, tras confirmar", async () => {

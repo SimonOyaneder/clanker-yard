@@ -60,3 +60,7 @@ También puedes pedirle «muéstrame el diff de este PR local» o «solicita pub
 ## Desarrollo
 
 Para explorar la interfaz con datos de ejemplo, corre `npm run dev -w packages/ui`. Para trabajar en el código, consulta la [guía del repo](AGENTS.md); el [diseño del MCP](docs/design.html#mcp) describe cómo se exponen las herramientas.
+
+## Espacio de los worktrees
+
+En Ajustes → Worktrees se ve el tamaño estimado y qué impide borrar cada copia. Yard intenta borrar las de PRs mergeados al detectar el merge. Espera siete días desde el cierre sin merge o desde que una corrida libera un worktree sin PR. Volver a usarlo reinicia el plazo. Las copias sin fecha previa tienen siete días desde la primera revisión. La limpieza se repite cada hora y conserva trabajo pendiente, PRs abiertos o locales y copias en uso.

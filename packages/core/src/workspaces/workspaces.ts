@@ -157,8 +157,8 @@ export interface Workspaces {
   reread(runId: RunId): Promise<void>;
   /**
    * Archiva y borra los worktrees de PRs que terminaron (`docs/design.html#d-ops`, estados del worktree).
-   * Un `idle` cuyos PRs se mergearon o cerraron (y ninguno sigue abierto) pasa a `archived`; uno `archived`
-   * cuyo PR se reabrió vuelve a `idle`. A los 7 días (`ARCHIVE_TTL_MS`) del archivado, `git worktree unlock` y
+   * Un `idle` sin PR durante 7 días o cuyos PRs se mergearon o cerraron pasa a `archived`; uno `archived`
+   * cuyo PR se reabrió vuelve a `idle`. Al mergear o tras 7 días desde el cierre o la liberación sin PR, `git worktree unlock` y
    * `remove`, borra la branch local y la fila, salvo que quede algo sin pushear (cambios sin commitear, un
    * rebase a medias o commits que GitHub no tiene): ese se conserva. Nunca toca un worktree que una corrida
    * tiene tomado, también estacionada: se archiva en la pasada que sigue a su `release`. Idempotente; si un
@@ -429,6 +429,7 @@ export function createWorkspaces(opts: WorkspacesOptions): Workspaces {
         // Tomar un archivado (su PR se reabrió, o se vuelve a usar la branch) lo revive.
         state: sql`CASE WHEN ${workspaces.state} = 'archived' THEN 'idle' ELSE ${workspaces.state} END`,
         archivedAt: null,
+        idleSince: null,
       })
       .where(
         and(
@@ -1321,7 +1322,7 @@ export function createWorkspaces(opts: WorkspacesOptions): Workspaces {
     store.tx(({ db, emit }) => {
       const released = db
         .update(workspaces)
-        .set({ state: "idle", holderRunId: null, leaseUntil: null })
+        .set({ state: "idle", holderRunId: null, leaseUntil: null, idleSince: now() })
         .where(
           and(
             eq(workspaces.id, lease.workspaceId),

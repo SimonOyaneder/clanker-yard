@@ -121,6 +121,38 @@ async function idleWorktreeWithPr(branch: string, work: (lease: WorkspaceLease) 
 }
 
 describe("archivar", () => {
+  test("sin PR cuenta siete días desde la última liberación y protege cambios pendientes", async () => {
+    const request = { repo: repoId(), branch: "clean", base: "main", runId: run };
+    workspaces.release(await workspaces.acquire(request));
+    clock += ARCHIVE_TTL_MS - 1;
+    expect(await workspaces.cleanup()).toMatchObject({ archived: 0 });
+    const clean = await workspaces.acquire(request);
+    clock += ARCHIVE_TTL_MS;
+    expect(await workspaces.cleanup()).toMatchObject({ archived: 0 });
+    workspaces.release(clean);
+    const dirty = await workspaces.acquire({ ...request, branch: "dirty" });
+    writeFileSync(join(dirty.path, "pending.txt"), "pending");
+    workspaces.release(dirty);
+    clock += ARCHIVE_TTL_MS - 1;
+    expect(await workspaces.cleanup()).toMatchObject({ archived: 0 });
+    clock++;
+    expect(await workspaces.cleanup()).toMatchObject({ removed: 1, kept: 1 });
+    expect(existsSync(clean.path)).toBe(false);
+    expect(existsSync(join(dirty.path, "pending.txt"))).toBe(true);
+    const listed = await workspaces.list();
+    expect(listed).toMatchObject([{ branch: "dirty", retained: true, blocked: "tiene cambios sin commitear" }]);
+    expect(listed[0]?.sizeBytes).toBeGreaterThan(0);
+  });
+
+  test("una copia previa a la migración recibe siete días desde la primera pasada", async () => {
+    workspaces.release(await workspaces.acquire({ repo: repoId(), branch: "legacy", base: "main", runId: run }));
+    store.db.$client.prepare("UPDATE workspaces SET idle_since = NULL").run();
+    clock += ARCHIVE_TTL_MS;
+    expect(await workspaces.cleanup()).toMatchObject({ archived: 0 });
+    clock += ARCHIVE_TTL_MS;
+    expect(await workspaces.cleanup()).toMatchObject({ removed: 1 });
+  });
+
   test("un PR mergeado archiva el worktree idle y lo borra en la misma pasada, con su branch y su fila", async () => {
     const { lease, pr } = await idleWorktreeWithPr("one");
     const mine = origin.git("worktree", "add", join(dir, "user-wt"), "-b", "mine");
@@ -204,6 +236,7 @@ describe("archivar", () => {
   test("un PR local mantiene vivo su worktree", async () => {
     workspaces.release(await workspaces.acquire({ repo: repoId(), branch: "one", base: "main", runId: run }));
     seedPr(store, { repoId: repoId(), number: null, state: "local", headRef: "one", title: "feat: one" });
+    clock += ARCHIVE_TTL_MS;
 
     expect(await workspaces.cleanup()).toMatchObject({ archived: 0 });
     expect(row("one")?.state).toBe("idle");
@@ -388,6 +421,9 @@ describe("a mano", () => {
     ]);
     expect(row("empty")).toBeUndefined();
     expect(row("local-only")?.state).toBe("idle");
+    clock += ARCHIVE_TTL_MS;
+    expect(await workspaces.cleanup()).toMatchObject({ removed: 0, kept: 1 });
+    expect(row("local-only")?.state).toBe("archived");
   });
 });
 

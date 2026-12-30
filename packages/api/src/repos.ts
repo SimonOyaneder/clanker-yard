@@ -103,14 +103,27 @@ export const Worktree = z.object({
   state: z.enum(["creating", "leased", "idle", "archived"]),
   /** La corrida que lo tiene tomado, también estacionada. */
   runId: RunId.nullable(),
-  /** Desde cuándo está `archived`. */
+  /** Inicio de la retención. */
   archivedAt: z.int().nullable(),
+  sizeBytes: z.int().nonnegative().nullable().optional(),
+  /** Venció el plazo pero borrar el worktree podría perder trabajo. */
+  retained: z.boolean().optional(),
   /** El PR de la branch que manda (uno abierto o local si lo hay; si no, el último); `null` si nunca tuvo. */
   pr: z.object({ number: z.int().nullable(), state: z.enum(["open", "closed", "merged", "local"]) }).nullable(),
   /** Por qué no se puede borrar ahora (en uso, cambios sin commitear, commits sin pushear); `null` si se puede. */
   blocked: z.string().nullable(),
 });
 export type Worktree = z.infer<typeof Worktree>;
+
+/** Estimación para el lote completo; evita mostrar un total parcial si falló una medición. */
+export function worktreeBytes(rows: Worktree[]): number | null {
+  let total = 0;
+  for (const row of rows) {
+    if (row.sizeBytes == null) return null;
+    total += row.sizeBytes;
+  }
+  return total;
+}
 
 /** Cómo terminó el pedido de borrar un worktree: `kept` lleva el motivo; `missing` es que ya no existía. */
 export const WorktreeRemoval = z.object({
