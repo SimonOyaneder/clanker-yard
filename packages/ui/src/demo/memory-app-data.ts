@@ -647,7 +647,7 @@ export function createMemoryAppData(now = Date.now()): AppData & ChatData {
         conventions: input.conventions ?? {},
         parallel: input.parallel ?? defaults.parallel,
         stackOn: input.stackOn ?? "ci_green",
-        maxStackDepth: input.maxStackDepth ?? null,
+        maxStackDepth: input.maxStackDepth === undefined ? 0 : input.maxStackDepth,
         maintenancePaused: false,
         stackMode: input.stackMode ?? "remote",
         statusMapping: input.statusMapping ?? {},

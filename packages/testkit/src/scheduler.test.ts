@@ -121,7 +121,7 @@ describe("el Scheduler del core", () => {
       seedPr(store, { repoId, number: 20 + i, headRef: `cla-${i + 1}`, headSha: "abc", isDraft: true, issueId });
     }
 
-    await client.projects.update({ id: project.id, status: "active", stackOn: "any_open", repos: [{ repoId, labels: [] }] });
+    await client.projects.update({ id: project.id, status: "active", stackOn: "any_open", maxStackDepth: null, repos: [{ repoId, labels: [] }] });
 
     const branch = combinedBaseBranch(child.ref.key);
     await until(async () => {
@@ -134,7 +134,7 @@ describe("el Scheduler del core", () => {
     expect(store.db.$client.prepare("SELECT status FROM combined_bases WHERE branch = ?").all(branch)).toEqual([{ status: "active" }]);
   });
 
-  test("una issue espera con tope 0 y sale de la branch del PR local al permitir el primer piso", async () => {
+  test("por defecto una issue espera y sale de la branch del PR local al permitir el primer piso", async () => {
     repo.cleanup();
     repo = tempGitRepo({
       branches: { "cla-1-padre": [{ message: "feat: padre", files: { "padre.txt": "padre\n" } }] },
@@ -159,7 +159,7 @@ describe("el Scheduler del core", () => {
     const child = await client.issues.createLocal({ projectId: project.id, title: "Hijo" });
     await createLocalTracker({ store }).relate(parent.ref, "blocks", child.ref);
 
-    await client.projects.update({ id: project.id, status: "active", maxStackDepth: 0, repos: [{ repoId, labels: [] }] });
+    await client.projects.update({ id: project.id, status: "active", repos: [{ repoId, labels: [] }] });
     await until(async () => {
       expect(await client.projects.queue({ id: project.id })).toMatchObject([{ issue: { id: child.id }, state: "waiting", reason: expect.stringContaining("no apila PRs") }]);
     });
@@ -298,7 +298,7 @@ describe("el repo de la issue", () => {
       seedPr(store, { repoId: i < 2 ? front : back, number: 20 + i, headRef: `cla-${i + 1}`, headSha: "abc", isDraft: true, issueId });
     }
 
-    await client.projects.update({ id: project.id, status: "active", stackOn: "any_open" });
+    await client.projects.update({ id: project.id, status: "active", stackOn: "any_open", maxStackDepth: null });
 
     const branch = combinedBaseBranch(both.ref.key);
     await until(async () => {

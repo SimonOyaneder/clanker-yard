@@ -151,7 +151,7 @@ export const NewProject = z
     /** Sin valor rige el default de proyectos nuevos de Ajustes (`ProjectDefaults`). */
     parallel: z.int().positive().optional(),
     stackOn: StackOn.default("ci_green"),
-    maxStackDepth: MaxStackDepth.optional(),
+    maxStackDepth: MaxStackDepth.default(0),
     stackMode: StackMode.default("local"),
     statusMapping: StatusMapping.default({}),
     flowParams: z.record(z.string(), z.unknown()).default({}),

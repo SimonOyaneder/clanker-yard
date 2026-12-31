@@ -58,7 +58,7 @@ const queueOf = () => createProjectQueue({ store, projects, issues, repos, track
 
 function createProject(stackOn: "ready" | "ci_green" | "any_open" = "ci_green", repoIds: string[] = []) {
   return projects.create(
-    NewProject.parse({ slug: "demo", name: "Demo", tracker: "local", stackOn, repos: repoIds.map((repoId) => ({ repoId })) }),
+    NewProject.parse({ slug: "demo", name: "Demo", tracker: "local", stackOn, maxStackDepth: null, repos: repoIds.map((repoId) => ({ repoId })) }),
     "cli",
   );
 }

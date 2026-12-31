@@ -182,7 +182,7 @@ export function createProjects({ store, defs }: { store: Store; defs: Defs }): P
         profileRouting: null,
         parallel: input.parallel ?? fallback.parallel,
         stackOn: input.stackOn,
-        maxStackDepth: input.maxStackDepth ?? null,
+        maxStackDepth: input.maxStackDepth,
         stackMode: input.stackMode,
         statusMapping: input.statusMapping,
         status: "active",

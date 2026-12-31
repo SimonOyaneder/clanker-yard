@@ -54,7 +54,7 @@ describe("create", () => {
       conventions: {},
       parallel: 1,
       stackOn: "ci_green",
-      maxStackDepth: null,
+      maxStackDepth: 0,
       stackMode: "local",
       statusMapping: {},
       status: "active",

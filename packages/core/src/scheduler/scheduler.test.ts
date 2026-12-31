@@ -512,7 +512,7 @@ describe("bases combinadas", () => {
   async function blockedByTwo(workspaces: Pick<Workspaces, "combineBase" | "dissolveBase">, rebaseStaleRoots?: SchedulerDeps["rebaseStaleRoots"]) {
     const h = setup({ parallel: 2, workspaces, ...(rebaseStaleRoots && { rebaseStaleRoots }) });
     const repoId = createRepos({ store: h.store }).add({ name: "app", path: "/tmp/app", remote: "acme/app" });
-    h.projects.update(h.projectId, { repos: [{ repoId, labels: [] }], stackOn: "any_open" }, "cli");
+    h.projects.update(h.projectId, { repos: [{ repoId, labels: [] }], stackOn: "any_open", maxStackDepth: null }, "cli");
     const [one, two] = [await h.local.createIssue(h.projectId, { title: "uno", status: "in_progress" }), await h.local.createIssue(h.projectId, { title: "dos", status: "in_progress" })];
     const child = await h.create("con dos padres");
     await h.local.relate(one.ref, "blocks", child.ref);
