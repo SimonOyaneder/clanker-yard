@@ -95,7 +95,15 @@ export const DE_ISSUE_A_PR: FlowDef = {
       resumeFrom: "plan",
       brief: { plan: "$plan", notes: "$plan-check" },
       escalate: { counter: "review", from: 2, profileRole: "dev-escala" },
-      on: { ok: "changes" },
+      on: { ok: "sync" },
+    },
+    // Fijar la base antes de medir y validar el diff. Si la rama sigue avanzando, los
+    // checks y las revisiones terminan sobre la misma base que usa el committer.
+    sync: {
+      type: "action",
+      action: "workspace.syncBase",
+      args: { ws: "$ws" },
+      on: { same: "changes", rebased: "changes", conflict: "fix" },
     },
     changes: {
       type: "action",
@@ -130,7 +138,7 @@ export const DE_ISSUE_A_PR: FlowDef = {
     },
     "checks-exhausted": exhaustedGate("Se agotaron los intentos de corregir los checks. ¿Seguir con las revisiones y permitir un borrador con checks fallidos?", "reviews"),
     "reviews-exhausted": {
-      ...exhaustedGate("Se agotaron las rondas de revisión. ¿Permitir un borrador con estos hallazgos pendientes?", "sync"),
+      ...exhaustedGate("Se agotaron las rondas de revisión. ¿Permitir un borrador con estos hallazgos pendientes?", "commit"),
       acceptFindings: "continue",
     },
     fix: {
@@ -150,7 +158,7 @@ export const DE_ISSUE_A_PR: FlowDef = {
       onBranchError: "fail",
       join: reviewJoin,
       on: {
-        ok: "sync",
+        ok: "commit",
         changes: {
           to: "fix",
           counter: "review",
@@ -163,16 +171,6 @@ export const DE_ISSUE_A_PR: FlowDef = {
     "rv-tests": { type: "agent", role: "review-tests", mode: "review", brief: { ws: "$ws", plan: "$plan", previous: "$reviews.byBranch.rv-tests", rejected: "$fix.rejected" } },
     "rv-patterns": { type: "agent", role: "review-patterns", mode: "review", brief: { ws: "$ws", plan: "$plan", previous: "$reviews.byBranch.rv-patterns", rejected: "$fix.rejected" } },
     "rv-lore": { type: "agent", role: "review-lore", mode: "review", brief: { ws: "$ws", plan: "$plan", previous: "$reviews.byBranch.rv-lore", rejected: "$fix.rejected" } },
-    sync: {
-      type: "action",
-      action: "workspace.syncBase",
-      args: { ws: "$ws" },
-      on: {
-        same: "commit",
-        rebased: { to: "checks", maxRounds: 3, exhausted: { to: "@blocked", note: "La base volvió a cambiar: el último rebase no pasó por checks ni reviews. No se publicó el PR." } },
-        conflict: { to: "fix", maxRounds: 2, exhausted: "@failed" },
-      },
-    },
     commit: {
       type: "agent",
       role: "committer",

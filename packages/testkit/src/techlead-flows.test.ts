@@ -259,7 +259,7 @@ describe("de-issue-a-pr con el runtime fake", () => {
     const { runId, run, nodes } = await runTechlead(flows, store);
 
     expect(run).toMatchObject({ status: "done", outcome: "done", rounds: {} });
-    expect(nodes).toEqual(["ws", "plan", "plan-check", "implement", "changes", "checks", "reviews", "sync", "commit", "publish", "feedback"]);
+    expect(nodes).toEqual(["ws", "plan", "plan-check", "implement", "sync", "changes", "checks", "reviews", "commit", "publish", "feedback"]);
     // plan-check solo corre si el plan trae dudas de la issue.
     expect(run.steps.find((s) => s.nodeId === "plan-check")).toMatchObject({ status: "done", outcome: "skipped" });
     expect(stubs.calls["pr.publish"]).toEqual([expect.objectContaining({ draft: true, plan: expect.objectContaining({ pr: expect.any(Object) }) })]);
@@ -286,7 +286,7 @@ describe("de-issue-a-pr con el runtime fake", () => {
     const { runId, run, nodes } = await runTechlead(flows, store);
 
     expect(run).toMatchObject({ status: "parked", parkReason: "gate" });
-    expect(nodes).toEqual(["ws", "plan", "plan-check", "implement", "changes", "no-changes"]);
+    expect(nodes).toEqual(["ws", "plan", "plan-check", "implement", "sync", "changes", "no-changes"]);
     expect(stubs.calls["recipe.check"]).toBeUndefined();
     const session = store.db.$client
       .prepare("select s.report from agent_sessions s join step_usage u on u.session_id = s.id join step_runs r on r.id = u.step_run_id where r.run_id = ? and r.node_id = 'implement'")
@@ -296,7 +296,7 @@ describe("de-issue-a-pr con el runtime fake", () => {
     const gate = store.db.$client.prepare("select id from decisions where run_id = ? and kind = 'gate'").get(runId) as { id: string };
     flows.resolveGate(gate.id as never, "retry", "ui");
     await vi.waitFor(() => expect(flows.getRun(runId).status).toBe("done"), { timeout: 10_000 });
-    expect(topLevel(flows.getRun(runId)).slice(5, 9)).toEqual(["no-changes", "implement", "changes", "checks"]);
+    expect(topLevel(flows.getRun(runId)).slice(6, 11)).toEqual(["no-changes", "implement", "sync", "changes", "checks"]);
     expect(stubs.calls["pr.publish"]).toHaveLength(1);
   });
 
@@ -310,7 +310,7 @@ describe("de-issue-a-pr con el runtime fake", () => {
     const { runId, run, nodes } = await runTechlead(flows, store, { base: "cla-0" });
 
     expect(run).toMatchObject({ status: "done", outcome: "done" });
-    expect(nodes).toEqual(["ws", "plan", "plan-check", "implement", "changes", "checks", "reviews", "sync", "commit", "publish"]);
+    expect(nodes).toEqual(["ws", "plan", "plan-check", "implement", "sync", "changes", "checks", "reviews", "commit", "publish"]);
     expect(run.steps.find((s) => s.nodeId === "publish")).toMatchObject({ status: "done", outcome: "local" });
     expect(notes(store, runId)).toEqual(["PR local: se publica cuando se mergee su base"]);
     expect(flows.listRuns().filter((r) => r.parentRunId === runId)).toEqual([]);
@@ -338,7 +338,7 @@ describe("de-issue-a-pr con el runtime fake", () => {
     expect(run).toMatchObject({ status: "parked", rounds: { review: 3 } });
     // Tres rondas de fix (cada una con sus checks y sus reviews) y la cuarta pasada de reviews se agota.
     expect(nodes).toEqual([
-      "ws", "plan", "plan-check", "implement", "changes", "checks",
+      "ws", "plan", "plan-check", "implement", "sync", "changes", "checks",
       ...["reviews", "fix", "checks", "reviews", "fix", "checks", "reviews", "fix", "checks", "reviews"],
       "reviews-exhausted",
     ]);
@@ -349,6 +349,7 @@ describe("de-issue-a-pr con el runtime fake", () => {
     expect(gateBody(store, runId)).toContain("app/models/transfer.rb:42: Falta validar el monto");
     flows.resolveGate(decision.payload.decisionId, "continue", "ui");
     await vi.waitFor(() => expect(flows.getRun(runId).status).toBe("done"), { timeout: 10_000 });
+    expect(stubs.calls["workspace.syncBase"]).toHaveLength(1);
     expect(stubs.calls["pr.publish"]).toHaveLength(1);
   });
 
@@ -381,28 +382,30 @@ describe("de-issue-a-pr con el runtime fake", () => {
     expect(stubs.calls["pr.publish"]).toBeUndefined();
   });
 
-  test("el último rebase sin checks no se publica al agotar sync", async () => {
+  test("aunque main avance en cada sincronización, valida una vez la base actualizada y publica", async () => {
     const { flows, store, stubs } = await setup({
       fixtures: fixtures("base", "reviews-ok"),
       script: { "workspace.syncBase": ["rebased", "rebased", "rebased", "rebased"] },
     });
     saveTemplates(flows);
-    const { run } = await runTechlead(flows, store);
-    expect(run.outcome).toBe("blocked");
-    expect(stubs.calls["pr.publish"]).toBeUndefined();
+    const { run, nodes } = await runTechlead(flows, store);
+    expect(run.outcome).toBe("done");
+    expect(nodes.slice(4)).toEqual(["sync", "changes", "checks", "reviews", "commit", "publish", "feedback"]);
+    expect(stubs.calls["workspace.syncBase"]).toHaveLength(1);
+    expect(stubs.calls["pr.publish"]).toHaveLength(1);
   });
 
-  test("un conflicto con la base tras las rondas de fix termina la corrida en failed", async () => {
-    const { flows, store } = await setup({
+  test("un conflicto pasa por el dev, checks y reviews antes de publicar", async () => {
+    const { flows, store, stubs } = await setup({
       fixtures: fixtures("base", "reviews-ok"),
-      script: { "workspace.syncBase": ["conflict", "conflict", "conflict"] },
+      script: { "workspace.syncBase": ["conflict"] },
     });
     saveTemplates(flows);
 
-    const { run } = await runTechlead(flows, store);
-
-    expect(run).toMatchObject({ status: "failed", outcome: "failed" });
-    expect(run.steps.filter((s) => s.nodeId === "sync").map((s) => s.outcome)).toEqual(["conflict", "conflict", "conflict"]);
+    const { run, nodes } = await runTechlead(flows, store);
+    expect(run.outcome).toBe("done");
+    expect(nodes.slice(4)).toEqual(["sync", "fix", "checks", "reviews", "commit", "publish", "feedback"]);
+    expect(stubs.calls["pr.publish"]).toHaveLength(1);
   });
 });
 

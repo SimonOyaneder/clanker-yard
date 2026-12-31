@@ -14,7 +14,9 @@ Para adjuntar demos en repos privados, el pack declara `conventions.pr.screensho
 
 Si la Bandeja avisa que la rama remota se reescribió y quedaron cambios sin commit, elige **Reintentar el paso**. Si la punta local es la última publicada, Yard respalda los cambios y archivos nuevos no ignorados antes de retomar la rama remota. El respaldo queda en `refs/clanker/uncommitted/<rama>` (el último) y `refs/clanker/snapshots/<sha>` (cada copia). Si el index tenía una versión distinta, queda en el segundo padre del respaldo. Si hay commits locales sin publicar, Yard se detiene.
 
-En **De issue a PR**, si aceptas publicar un borrador con hallazgos pendientes, Yard recuerda tu decisión durante esa corrida. Tras un rebase solo te pregunta por hallazgos nuevos o que subieron de amarillo a rojo. Los checks fallidos se deciden aparte.
+En **De issue a PR**, Yard sincroniza la rama base al terminar la implementación. Si hay conflictos, el dev los resuelve antes de los checks y las revisiones. Los merges posteriores en la base ya no reinician la validación. Si el PR abre con un conflicto, lo atiende el flujo de rebase del PR.
+
+Si aceptas publicar un borrador con hallazgos pendientes, Yard recuerda tu decisión durante esa corrida. Los checks fallidos se deciden aparte.
 
 Si aparece otro conflicto en un commit nuevo mientras Yard termina el rebase anterior, Yard espera a que termine la corrida y vuelve a revisar el último commit. Solo inicia otro rebase si sigue en conflicto con la rama por defecto. Cada commit se anuncia una sola vez.
 
