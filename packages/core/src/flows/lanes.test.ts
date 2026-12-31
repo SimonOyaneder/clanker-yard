@@ -61,6 +61,32 @@ function setup(initial: LaneCapacity) {
 }
 
 describe("cupos por carril", () => {
+  test("una hija retoma en el único cupo de su padre aunque otra issue esté en cola", async () => {
+    const h = setup({ dev: 1, maintenance: 1 });
+    h.save({
+      schema: 1, id: "child", name: "Hija", trigger: { type: "subflow" }, start: "ask",
+      nodes: {
+        ask: { type: "gate", question: "¿Sigo?", options: [{ id: "go", label: "Seguir" }], on: { go: "work" } },
+        work: { type: "action", action: "work", args: {}, on: { ok: "@done" } },
+      },
+    });
+    h.save({
+      schema: 1, id: "parent", name: "Padre", trigger: { type: "manual" }, start: "sub",
+      nodes: { sub: { type: "flow", flow: "child", params: {}, on: { done: "@done", blocked: "@blocked", failed: "@failed" } } },
+    });
+    const parent = h.startDev("parent", 1);
+    await until(() => expect(h.flows.listRuns().some((r) => r.parentRunId === parent && r.status === "parked")).toBe(true));
+    const child = h.flows.listRuns().find((r) => r.parentRunId === parent)!.id;
+    const waiting = h.startDev("dev", 2);
+    h.flows.resolveGate(h.decisionOf(child).id, "go", "ui");
+    await until(() => expect(h.work.started()).toContain(child));
+    expect(h.status(waiting)).toBe("queued");
+    expect(h.requeued(child)).toHaveLength(1);
+    h.work.release(child);
+    await h.finished(parent);
+    await until(() => expect(h.work.started()).toContain(waiting));
+  });
+
   test("dev lleno y llega un rebase: corre en mantenimiento sin esperar", async () => {
     const h = setup({ dev: 1, maintenance: 1 });
     const dev = h.startDev("dev", 1);

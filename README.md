@@ -18,6 +18,8 @@ En **De issue a PR**, Yard sincroniza la rama base al terminar la implementació
 
 Si aceptas publicar un borrador con hallazgos pendientes, Yard recuerda tu decisión durante esa corrida. Los checks fallidos se deciden aparte.
 
+Si un subflujo se detiene para pedir una decisión, al responder retoma con el mismo cupo de la corrida principal, incluso si el proyecto está al máximo de tareas en paralelo.
+
 Si aparece otro conflicto en un commit nuevo mientras Yard termina el rebase anterior, Yard espera a que termine la corrida y vuelve a revisar el último commit. Solo inicia otro rebase si sigue en conflicto con la rama por defecto. Cada commit se anuncia una sola vez.
 
 Si el check del bot se llama igual que el comando de review y falla sin responder, Yard vuelve a pedir la review hasta dos veces por flujo de feedback. Si sigue fallando, te avisa en la Bandeja.

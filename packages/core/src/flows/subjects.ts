@@ -107,8 +107,9 @@ export function claimPr(tx: Tx, runId: RunId, prId: string): void {
 }
 
 export function createSubjects({ handOverWorkspaces, laneCapacity }: SubjectsDeps) {
-  /** Si el carril de `run` tiene un cupo libre (`lanes.ts`). */
-  const hasLaneRoom = (db: Db, run: Pick<RunRow, "lane" | "projectId">): boolean => laneCapacity === undefined || hasRoom(db, laneCapacity(), run);
+  /** Al retomar una hija, su raíz sigue ocupando el cupo que comparten. */
+  const hasLaneRoom = (db: Db, run: Pick<RunRow, "lane" | "projectId" | "parentRunId">): boolean =>
+    run.parentRunId !== null || laneCapacity === undefined || hasRoom(db, laneCapacity(), run);
 
   /**
    * Una corrida hija de otra hereda el sujeto y el cupo de su raíz, y nunca espera. Una que no escribe
