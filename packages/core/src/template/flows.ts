@@ -118,7 +118,7 @@ export const DE_ISSUE_A_PR: FlowDef = {
     checks: {
       type: "action",
       action: "recipe.check",
-      args: { ws: "$ws", scope: "changed" },
+      args: { ws: "$ws", scope: "changed", checkScreenshots: true },
       on: {
         ok: "reviews",
         fail: {

@@ -110,7 +110,8 @@ beforeEach(async () => {
   deps = {
     store,
     workspaces,
-    recipes: createRecipes({ store, defs, workspaces, artifacts: createArtifacts({ store, dir: join(dataDir, "artifacts") }), slots: createSlots({ store }) }),
+    recipes: createRecipes({ store, defs, workspaces, artifacts: createArtifacts({ store, dir: join(dataDir, "artifacts") }), slots: createSlots({ store }),
+      screenshotRule: () => ({ added: "\\.vue$" }) }),
     repoConfig: repos,
     connections,
     packs,
@@ -212,6 +213,16 @@ function openedEvents() {
 }
 
 describe("pr.publish", () => {
+  test("el check de implementación devuelve al dev la vista nueva sin captura", async () => {
+    write("src/New.vue", "<template>Demo</template>");
+    const check = deps.recipes.checkAction;
+    const run = () => check.run(check.args.parse({ ws: args().ws, scope: "changed", checkScreenshots: true }), durableCtx());
+    expect(await run()).toMatchObject({ outcome: "fail", output: { failures: expect.stringContaining("src/New.vue") } });
+    mkdirSync(join(lease.path, ".clanker-run/demo"), { recursive: true });
+    writeFileSync(join(lease.path, ".clanker-run/demo/demo.png"), "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
+    expect(await run()).toMatchObject({ outcome: "ok" });
+  });
+
   test("un reset al padre ya mergeado regenera el plan y publica solo el cambio de la hija sobre main", async () => {
     repo.git("checkout", "-b", "parent");
     writeFileSync(join(repo.dir, "parent.txt"), "padre\n");

@@ -10,9 +10,12 @@ import { WorkspaceOutput, type Workspaces } from "../../workspaces/workspaces";
 import { prById } from "../pr-rows";
 import { localPublishFingerprint } from "../local-publish";
 import { pushOrThrow } from "./push";
+import type { Packs } from "../../packs/packs";
+import { publishScreenshots } from "../screenshots";
 import { assignOrNote, findOpenPull, openPull, type Pull } from "./pulls";
 
 export interface PrPromoteDeps {
+  packs?: Packs;
   store: Store;
   workspaces: Workspaces;
   repoConfig: (repoId: RepoId) => RepoConfig;
@@ -123,7 +126,10 @@ export function prPromoteAction(deps: PrPromoteDeps): ActionDef<typeof PromoteAr
         if (approvedHead && existing && existing.head.sha !== approvedHead) {
           throw new PermanentActionError(`${row.headRef} ya tiene un PR en GitHub con otra punta; revísalo antes de volver a publicar.`);
         }
-        const pull = existing ?? (await openPull(client, owner, name, { title: row.title ?? row.headRef, body: row.body ?? "", head: row.headRef, base: target, draft: true }));
+        const workspace = store.db.select().from(workspacesTable).where(eq(workspacesTable.id, ws.workspaceId)).get();
+        const demo = !existing && workspace?.repoId === row.repoId && deps.packs?.packFor({ githubOrg: owner }).conventions.pr?.screenshots?.[name]
+          ? await ctx.once("screenshots", () => publishScreenshots(client, owner, name, workspace.path)) : "";
+        const pull = existing ?? (await openPull(client, owner, name, { title: row.title ?? row.headRef, body: (row.body ?? "") + demo, head: row.headRef, base: target, draft: true }));
         record(store, { prId, repoId: row.repoId, repo: remote.repo, pull, base: target, runId: ctx.runId });
         if (!existing) await assignOrNote(store, client, ctx.runId, { owner, repo: name, number: pull.number, assignee: remote.account });
         return pull;

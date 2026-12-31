@@ -221,6 +221,8 @@ export const Conventions = z.strictObject({
       /** Ruta relativa al pack. */
       template: z.string().min(1).optional(),
       omitSections: z.array(z.string().min(1)).optional(),
+      /** Por nombre de repo privado: rutas que requieren demo en el PR. */
+      screenshots: z.record(z.string(), z.strictObject({ added: Pattern.optional(), changed: Pattern.optional() })).optional(),
     })
     .optional(),
   /** Contexto extra por rol (`*` es todos): `skill:commit`, `rule:git-safety`, `repo:AGENTS.md`. */

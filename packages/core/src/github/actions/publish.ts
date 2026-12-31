@@ -21,6 +21,7 @@ import type { Store, Tx } from "../../store/store";
 import type { RepoConfig } from "../../repos/repos";
 import { RebaseError, type Workspaces, type WorkspaceRef } from "../../workspaces/workspaces";
 import { pushOrThrow } from "./push";
+import { publishScreenshots } from "../screenshots";
 import { assignOrNote, findOpenPull, openPull, type Pull } from "./pulls";
 
 const PublishArgs = ApplyArgs.extend({
@@ -169,7 +170,9 @@ export function prPublishAction(deps: PrPublishDeps): ActionDef<typeof PublishAr
       workspaces.validate(ws);
       const client = deps.connections.githubClient(remote.account);
       const existing = await findOpenPull(client, owner, name, ws.branch);
-      const pull = existing ?? (await openPull(client, owner, name, { title, body, head: ws.branch, base: baseRef, draft: args.draft }));
+      const demo = !existing && !args.expectTree && pack.conventions.pr?.screenshots?.[name]
+        ? await ctx.once("screenshots", () => publishScreenshots(client, owner, name, row.path)) : "";
+      const pull = existing ?? (await openPull(client, owner, name, { title, body: body + demo, head: ws.branch, base: baseRef, draft: args.draft }));
       recordPull(store, ctx, { repoId: row.repoId, repo: remote.repo, pull, headRef: ws.branch, baseRef, parentBranches: parents.map((p) => p.branch) });
       if (!existing) await assignOrNote(store, client, ctx.runId, { owner, repo: name, number: pull.number, assignee: remote.account });
       return pull;

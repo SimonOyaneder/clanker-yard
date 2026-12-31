@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { type BriefTestEnv, Recipe, renderTemplate, templateVariables, type RunId, type TemplateVars } from "@clanker/api";
+import { type BriefTestEnv, Recipe, renderTemplate, templateVariables, type RepoId, type RunId, type TemplateVars } from "@clanker/api";
 import { desc, eq, inArray, sql } from "drizzle-orm";
 import * as z from "zod";
 import type { Artifacts } from "../artifacts/artifacts";
@@ -17,6 +17,7 @@ import { excerpt } from "../workspaces/exec";
 import { WorkspaceOutput, type Workspaces, type WorkspaceRef } from "../workspaces/workspaces";
 import { messageOf } from "../errors/format";
 import { BadRequestError } from "../errors/domain";
+import { readScreenshots, requiredScreenshots } from "../github/screenshots";
 
 export const RECIPE_PATH = ".clanker/recipe.json";
 
@@ -26,6 +27,7 @@ export interface ScriptedRecipe {
 }
 
 export interface RecipesOptions {
+  screenshotRule?: (repoId: RepoId) => { added?: string; changed?: string } | undefined;
   store: Store;
   defs: Defs;
   workspaces: Workspaces;
@@ -77,6 +79,7 @@ const CheckArgs = z.object({
   ws: WorkspaceOutput,
   /** `changed`: `{{files}}` son los archivos que cambió la issue contra `{{base}}`; `all`: `{{files}}` queda vacío. */
   scope: z.enum(["changed", "all"]),
+  checkScreenshots: z.boolean().optional(),
   /**
    * El slot de entorno, para `{{slot}}`, cuando quien llama ya lo tiene y lo prepara. Sin él, si la receta
    * define `slots`, la acción toma uno del pool del carril de su corrida y lo suelta al terminar; si no
@@ -135,7 +138,7 @@ export function readRecipe(dir: string): Recipe | undefined {
   return parsed.data;
 }
 
-export function createRecipes({ store, defs, workspaces, artifacts, slots, fake }: RecipesOptions): Recipes {
+export function createRecipes({ store, defs, workspaces, artifacts, slots, fake, screenshotRule }: RecipesOptions): Recipes {
   defs.register("recipe", Recipe);
 
   /** Lo que cambió la issue: commits desde la base, cambios sin commit y archivos nuevos. Sin los borrados. */
@@ -315,7 +318,7 @@ export function createRecipes({ store, defs, workspaces, artifacts, slots, fake 
     outcomes: ["ok", "fail"],
     effects: "local",
     needsRepoEnv: true,
-    async run({ ws, scope, slot, afterRebase }, ctx) {
+    async run({ ws, scope, slot, afterRebase, checkScreenshots }, ctx) {
       let recipe;
       try {
         recipe = readRecipe(ws.path) ?? NO_RECIPE;
@@ -333,6 +336,22 @@ export function createRecipes({ store, defs, workspaces, artifacts, slots, fake 
         const changed = await changedFiles(ws, workspaces.baseSha(ws));
         const files = scope === "changed" ? changed : [];
         const specsChanged = changed.filter((file) => SPEC_FILE.test(file));
+        if (checkScreenshots && screenshotRule) {
+          const workspace = store.db.select().from(workspacesTable).where(eq(workspacesTable.id, ws.workspaceId)).get();
+          const rule = workspace && screenshotRule(workspace.repoId);
+          if (rule && workspace.path === ws.path) {
+            const base = rule.added && changed.length
+              ? (await workspaces.git(ws, "-c", "core.quotePath=false", "ls-tree", "-r", "--name-only", workspaces.baseSha(ws), "--", ...changed)).split("\n") : [];
+            const required = requiredScreenshots(rule, changed, new Set(base));
+            try {
+              if (readScreenshots(ws.path).length < required.length) {
+                throw new Error(`Falta una captura PNG en .clanker-run/demo/ por cada vista o correo: ${required.join(", ")}. Renderiza con datos ficticios y revisa las imágenes.`);
+              }
+            } catch (error) {
+              return { outcome: "fail", output: { failures: messageOf(error), specsChanged, checks: [] } };
+            }
+          }
+        }
 
         // Con el runtime `fake` no se corre ningún comando, tampoco el setup.
         const setupFailure = lease && !fake ? await prepareSlot(ws, recipe, lease, stepCtx) : undefined;

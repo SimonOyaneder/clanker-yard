@@ -267,7 +267,12 @@ export async function startCore(opts: StartCoreOptions): Promise<Core> {
     enabled: enabledReviews, delayMinutes: () => reviewDelay, references: opts.incomingReview?.references,
     prefix: (name) => packs.packFor({ githubOrg: name.split("/")[0] }).conventions.councilPrefix ?? "" });
   const stepBrief = createStepBriefs({ store, workspaces, briefs: createBriefs({ workspaces, artifacts }), artifacts, issues, learnings, trackers, projects });
-  const recipes = createRecipes({ store, defs, workspaces, artifacts, slots, fake: opts.recipeResults });
+  const recipes = createRecipes({ store, defs, workspaces, artifacts, slots, fake: opts.recipeResults,
+    screenshotRule(repoId) {
+      const [githubOrg, name] = repos.get(repoId)?.remote?.split("/") ?? [];
+      return githubOrg && name ? packs.packFor({ githubOrg }).conventions.pr?.screenshots?.[name] : undefined;
+    },
+  });
   const flows = createFlows({
     store,
     environment: { breakers, runtimeOf: runtimes.idFor },
@@ -340,7 +345,7 @@ export async function startCore(opts: StartCoreOptions): Promise<Core> {
   flows.registerAction(recipes.checkAction);
   flows.registerAction(commitsApplyAction({ workspaces, recipes }));
   flows.registerAction(prPublishAction({ store, workspaces, recipes, repoConfig: repos.config, connections: opts.connections, packs }));
-  flows.registerAction(prPromoteAction({ store, workspaces, repoConfig: repos.config, connections: opts.connections }));
+  flows.registerAction(prPromoteAction({ store, workspaces, repoConfig: repos.config, connections: opts.connections, packs }));
   flows.registerAction(prValidateLocalPublishAction({ store, workspaces, repoConfig: repos.config }));
   flows.registerAction(prSaveLocalAction({ store, workspaces, repoConfig: repos.config }));
   flows.registerAction(prApplyLocalPatchAction({ store }));
