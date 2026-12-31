@@ -117,12 +117,12 @@ export function createWatch({ store, connections, repos, cache, remote, waitKeys
   const isHot = (t: Target, at: number) => t.waited || (t.row?.headChangedAt != null && at - t.row.headChangedAt < HOT_MS);
 
   /**
-   * Checks pendientes, un merge en cola (merge-queue cambia su status sin mover el PR) o todavía sin registrarse en
-   * un PR caliente: se piden check-runs y status con ETag.
+   * También se sondean los checks/statuses de un PR con un wait: el bot puede publicar el cierre de
+   * su ejecución después del veredicto, sin mover el PR ni dejar un check pendiente visible.
    */
   function watchesCi(t: Target, at: number): boolean {
     const detail = t.row?.detail;
-    return detail?.ci.state === "pending" || detail?.merge.queue === "queued" || (detail?.ci.state === "none" && isHot(t, at));
+    return t.waited || detail?.ci.state === "pending" || detail?.merge.queue === "queued" || (detail?.ci.state === "none" && isHot(t, at));
   }
 
   function pollEveryMs(t: Target, at: number): number {

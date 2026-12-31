@@ -39,7 +39,7 @@ export function prGraphql(
   node: PrNode,
   { teamRequests = 0, id = "PR_kwDOexample", defaultBranchChecks = [] }: { teamRequests?: number; id?: string; defaultBranchChecks?: DefaultBranchCommit[] } = {},
 ) {
-  const rollup = (after?: string) => ({ statusCheckRollup: { contexts: page(node.head.contexts, after) } });
+  const rollup = (after?: string) => ({ oid: node.head.oid, statusCheckRollup: { contexts: page(node.head.contexts, after) } });
   const respond = (data: unknown): RecordedResponse => ({
     status: 200,
     headers: { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "4990", "x-ratelimit-reset": "1795000000", "x-ratelimit-resource": "graphql" },
@@ -89,7 +89,7 @@ export function prGraphql(
           reviews: { nodes: node.reviews },
           comments: { totalCount: node.commentCount, nodes: node.comments },
           reviewThreads: page(node.reviewThreads, undefined),
-          commits: { nodes: [{ commit: { oid: node.head.oid, ...rollup() } }] },
+          commits: { nodes: [{ commit: { committedDate: node.head.committedDate, ...rollup() } }] },
         },
       },
     });

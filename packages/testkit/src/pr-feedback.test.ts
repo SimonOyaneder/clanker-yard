@@ -498,6 +498,31 @@ describe("con un bot que administra sus threads", () => {
     expect(graphqlWrites(sim)).toEqual([]);
   });
 
+  test("review.requestBot reutiliza el LGTM respaldado por un commit status y no vuelve a comentar", async () => {
+    const { pr, ref, requestBot } = await setup({
+      pack: {
+        ...MANAGED,
+        reviewBot: {
+          ...MANAGED.reviewBot,
+          lgtm: { reviewState: "APPROVED", bodyMatch: "LGTM", sameSha: true },
+          verdict: { ...MANAGED.reviewBot.verdict, check: { name: "/review", id: "^review:(\\d+)$" } },
+        },
+      },
+    });
+    const args = requestBot.args.parse({ pr: ref });
+    await requestBot.run(args, ctx("run_1:bot-req:1"));
+    pr.botLgtm({ body: `LGTM\n\n${VERDICT}` });
+    pr.status(`/review #${pr.number}`, "SUCCESS", {
+      creator: { __typename: "Bot", login: "review-bot" },
+      description: "Review completed · 0 findings",
+    });
+
+    const submittedAt = pr.node().reviews.at(-1)!.submittedAt!;
+    const again = await requestBot.run(args, ctx("run_1:bot-req:2"));
+    expect(again.output).toMatchObject({ requestedAt: Date.parse(submittedAt) - 1 });
+    expect(conversation(pr)).toEqual(["/review"]);
+  });
+
   test("en un PR donde el bot demostró que no los administra, resuelve los respondidos y vuelve a pedir", async () => {
     const { pr, ref, requestBot, resolve } = await setup({ pack: MANAGED });
     const [thread] = pr.botFindings(["Falta validar el monto"], { body: VERDICT });

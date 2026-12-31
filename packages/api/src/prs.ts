@@ -147,7 +147,7 @@ export const PrState = z.object({
    * insiste: los que esperan su decisión van en `followUp.awaiting`, así que `findings` puede venir vacío.
    */
   bot: BotReview.extend({
-    /** Inicio del check de ejecución fallido del bot en el head actual. */
+    /** Momento del fallo de ejecución del bot en el head actual: inicio del check legacy o publicación del estado nuevo. */
     failedCheckStartedAt: z.string().optional(),
     docs: BotReview.optional(),
     /** El último resultado quedó a medias (`reviewBot.verdict.incomplete`). */

@@ -53,6 +53,7 @@ export type RawContext =
   | {
       __typename: "CheckRun";
       startedAt?: string | null;
+      completedAt?: string | null;
       /** La referencia que le puso la app que lo creó. */
       externalId?: string | null;
       name: string;
@@ -79,6 +80,9 @@ export type RawContext =
       context: string;
       state: "ERROR" | "EXPECTED" | "FAILURE" | "PENDING" | "SUCCESS";
       isRequired: boolean;
+      createdAt?: string;
+      creator?: Pick<Actor, "__typename" | "login"> | null;
+      commit?: { oid: string } | null;
       /** La descripción del status (CircleCI dice ahí cómo ver la falla) y dónde verlo. */
       description?: string | null;
       targetUrl?: string | null;
@@ -129,8 +133,8 @@ const PAGE_SIZE = 100;
 const PAGE_INFO = "pageInfo { hasNextPage endCursor }";
 const THREAD = `id isResolved resolvedBy { login } comments(first: 100) { nodes { fullDatabaseId body path line createdAt author { __typename login } pullRequestReview { fullDatabaseId } reactionGroups { content createdAt } } }`;
 const CONTEXT = `__typename
-  ... on CheckRun { name status conclusion startedAt externalId isRequired(pullRequestNumber: $number) title summary detailsUrl }
-  ... on StatusContext { context state isRequired(pullRequestNumber: $number) description targetUrl }`;
+  ... on CheckRun { name status conclusion startedAt completedAt externalId isRequired(pullRequestNumber: $number) title summary detailsUrl }
+  ... on StatusContext { context state createdAt creator { __typename login } commit { oid } isRequired(pullRequestNumber: $number) description targetUrl }`;
 const ACTOR = "__typename login avatarUrl";
 
 export const PR_QUERY = `
@@ -168,7 +172,7 @@ query PrContexts($id: ID!, $number: Int!, $after: String!) {
   node(id: $id) {
     ... on PullRequest {
       commits(last: 1) {
-        nodes { commit { statusCheckRollup { contexts(first: ${PAGE_SIZE}, after: $after) { ${PAGE_INFO} nodes { ${CONTEXT} } } } } }
+        nodes { commit { oid statusCheckRollup { contexts(first: ${PAGE_SIZE}, after: $after) { ${PAGE_INFO} nodes { ${CONTEXT} } } } } }
       }
     }
   }
@@ -225,10 +229,10 @@ export async function fetchPr(client: GitHubClient, repo: { owner: string; name:
   });
   const contexts = await allPages(head?.statusCheckRollup?.contexts, async (after) => {
     const more = await client.graphql<{ node: { commits: RawPr["commits"] } }>(MORE_CONTEXTS, { id: pr.id, number, after });
-    const rollup = more.node.commits.nodes.at(0)?.commit.statusCheckRollup;
+    const commit = more.node.commits.nodes.at(0)?.commit;
     // El head se movió entre las dos requests: los checks de este commit ya no se pueden completar.
-    if (!rollup) throw new Error(`El head de ${repo.owner}/${repo.name}#${number} cambió mientras se leía: vuelve a pedir el PR.`);
-    return rollup.contexts;
+    if (!commit?.statusCheckRollup || commit.oid !== head?.oid) throw new Error(`El head de ${repo.owner}/${repo.name}#${number} cambió mientras se leía: vuelve a pedir el PR.`);
+    return commit.statusCheckRollup.contexts;
   });
 
   return {

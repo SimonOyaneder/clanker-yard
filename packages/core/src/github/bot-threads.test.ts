@@ -235,3 +235,148 @@ describe("planRequest", () => {
     expect(plan({ comments: asked("15:29"), head: head(check(1, "IN_PROGRESS")) }, "15:30", oldPack)).toEqual({ type: "post" });
   });
 });
+
+describe("status por PR de Dexter con el pack v7", () => {
+  // De Dexter #1092: veredicto real de la ronda 66085 y formato del nuevo status de sus specs.
+  const fin = bot("fin-review");
+  const v7: ResolvedPack = {
+    ...pack,
+    ...PackSettings.parse({
+      ciRules: {},
+      reviewBot: {
+        ...pack.reviewBot!,
+        logins: ["fin-review", "fin-review[bot]"],
+        request: { type: "comment", body: "fin review" },
+        docs: {
+          ...pack.reviewBot!.docs!,
+          request: { type: "comment", body: "fin docs review" },
+          reviewMatch: "^\\s*\\*\\*Verdict:\\*\\*",
+          lgtm: { reviewState: ["APPROVED", "COMMENTED"], bodyMatch: "^\\s*(\\*\\*Verdict:\\*\\* Ship as is|LGTM)", sameSha: true },
+        },
+        verdict: {
+          match: "<!-- fin-review:code_review_id=(\\d+) -->",
+          incomplete: "^\\s*No terminó el reviewer de ",
+          check: { name: "fin review", id: "^dexter:(?:code|review)-review:(\\d+)$" },
+        },
+      },
+    }),
+  };
+  const link = "https://admin.dexter.prd.fin/hermes_pull_requests/39077";
+  const code = (at = "15:15", body = "LGTM ✅", id = 66085) =>
+    review(bot("fin-review[bot]"), "COMMENTED", { at: t(at), body: `${body}\n\n<!-- fin-review:code_review_id=${id} -->` });
+  const status = (overrides: Partial<Extract<RawContext, { __typename: "StatusContext" }>> = {}): RawContext => ({
+    __typename: "StatusContext", context: "fin review #4251", state: "SUCCESS", isRequired: false,
+    creator: fin, commit: { oid: HEAD_SHA }, targetUrl: link, createdAt: t("15:15:01"),
+    description: "Review completed · 0 findings", ...overrides,
+  });
+  const request = comment(ME, "fin review", t("15:13"));
+  const docsRequest = comment(ME, "fin docs review", t("15:19"));
+  const plan = (node: PrNode) =>
+    planRequest(node, v7.reviewBot!, { now: ms("15:30"), failedAt: failedBotCheck(node, v7).failedCheckStartedAt });
+  const read = (node: PrNode) => buildPrState(node, { pack: v7, viewer: ME.login });
+
+  test("reutiliza el veredicto de código y separa el LGTM de docs posterior", async () => {
+    const codeReview = code();
+    const node = prNode({ reviews: [codeReview, code("15:20", "LGTM ✅", 66090)], comments: [request, docsRequest], head: head(status()) });
+    const state = read(node);
+    expect(state.bot).toMatchObject({ state: "lgtm", reviewId: Number(codeReview.fullDatabaseId), docs: { state: "lgtm" } });
+    expect(await round(state, { after: "15:13" })).toMatchObject({ outcome: "lgtm" });
+    expect(await round(state, { after: "15:13", docs: true })).toMatchObject({ outcome: "lgtm" });
+    expect(plan(node)).toEqual({ type: "wait", requestedAt: ms("15:15") - 1 });
+  });
+
+  test.each([
+    { context: "fin review #11" },
+    { creator: bot("another-bot") },
+    { creator: user("fin-review") },
+    { creator: null },
+    { commit: { oid: OLD_SHA } },
+    { description: "Looks good" },
+    { createdAt: t("15:14") },
+  ])("el LGTM no se confirma con status sin correlación (%j)", (overrides) => {
+    const node = prNode({ reviews: [code()], comments: [request], head: head(status(overrides)) });
+    expect(read(node).bot.state).toBe("none");
+    expect(plan(node)).toEqual({ type: "post" });
+  });
+
+  test("el status solo no aprueba; el marcador, el autor, el SHA y el veredicto importan", () => {
+    const approval = code();
+    const cases = [
+      [],
+      [{ ...approval, author: user("someone") }],
+      [{ ...approval, commit: { oid: OLD_SHA } }],
+      [{ ...approval, body: "LGTM ✅" }],
+      [code("15:15", "**Verdict:** Ship as is")],
+      [code("15:15", "No LGTM: falta un spec")],
+      [approval, { ...code("15:15:01", "LGTM ✅", 66090), state: "DISMISSED" as const }],
+    ];
+    for (const reviews of cases) {
+      expect(read(prNode({ reviews, comments: [request], head: head(status()) })).bot.state).not.toBe("lgtm");
+    }
+    expect(read(prNode({ reviews: [approval], comments: [request, comment(ME, "fin docs review", t("15:14"))], head: head(status()) })).bot.state).toBe("none");
+  });
+
+  test("un resultado posterior sin correlación no se atribuye al status anterior", () => {
+    const node = prNode({ reviews: [code(), code("15:20", "LGTM ✅", 66090)], comments: [request], head: head(status()) });
+    expect(read(node).bot).toMatchObject({ state: "none", docs: { state: "none" } });
+    expect(plan(node)).toEqual({ type: "post" });
+    node.reviews[1] = code("15:20", "Los findings anteriores siguen abiertos", 66090);
+    expect(read(node).bot.state).toBe("findings");
+  });
+
+  test("una aprobación posterior puede repetir el mismo id de Dexter, sin status nuevo", () => {
+    const approved = { ...code("15:20"), state: "APPROVED" as const };
+    const node = prNode({ reviews: [code(), approved], comments: [request, docsRequest], head: head(status()) });
+    expect(read(node).bot).toMatchObject({ state: "lgtm", reviewId: Number(approved.fullDatabaseId), docs: { state: "none" } });
+    expect(plan(node)).toEqual({ type: "wait", requestedAt: ms("15:20") - 1 });
+  });
+
+  test("el conteo puede incluir findings no bloqueantes: decide el veredicto", () => {
+    const execution = status({ description: "Review completed · 2 findings (code 1, security 1)" });
+    const node = prNode({ reviews: [code()], head: head(execution) });
+    expect(read(node).bot.state).toBe("lgtm");
+    node.reviews = [code("15:15", "Hay findings bloqueantes")];
+    expect(read(node).bot.state).toBe("findings");
+  });
+
+  test("espera un status pendiente en vez de duplicar el pedido y el cierre desbloquea el wait", async () => {
+    const node = prNode({ reviews: [code()], comments: [request], head: head(status({ state: "PENDING", createdAt: t("15:14"), description: "Review running" })) });
+    expect(plan(node)).toEqual({ type: "wait", requestedAt: ms("15:13") });
+    expect(read(node).bot.followUp?.running).toBe(true);
+    expect(await round(read(node), { after: "15:13" })).toBeUndefined();
+    node.head = head(status());
+    expect(await round(read(node), { after: "15:13" })).toMatchObject({ outcome: "lgtm" });
+  });
+
+  test.each([
+    status({ state: "FAILURE", description: "Review failed" }),
+    status({ state: "ERROR", description: "Review cancelled" }),
+    status({ description: "Review completed · did not finish: security · 2 findings (code 1, security 1)" }),
+  ])("una ronda fallida o incompleta no usa un LGTM preexistente", async (execution) => {
+    const node = prNode({ reviews: [code()], comments: [request], head: head(execution) });
+    expect(read(node).bot.state).toBe("none");
+    expect(await round(read(node), { after: "15:13" })).toEqual({ outcome: "failed" });
+    expect(await round(read(node), { after: "15:16" })).toBeUndefined();
+    expect(plan(node)).toEqual({ type: "post" });
+  });
+
+  test("en formato mixto manda la ejecución nueva; un check colgado y el status de otro PR no bloquean CI", () => {
+    const legacy = {
+      ...checkRun("fin review", "IN_PROGRESS", false), startedAt: t("15:10"),
+      externalId: "dexter:review-review:66084", detailsUrl: link,
+    } as RawContext;
+    const node = prNode({ reviews: [code()], comments: [request], head: head(
+      legacy, status(), status({ context: "fin review #11", state: "FAILURE" }),
+    ) });
+    expect(read(node)).toMatchObject({ bot: { state: "lgtm", followUp: { running: false } }, ci: { state: "green" } });
+
+    const rollback = {
+      ...checkRun("fin review", "SUCCESS", false), startedAt: t("15:14"), completedAt: t("15:15:01"),
+      externalId: "dexter:review-review:66085", detailsUrl: link,
+    } as RawContext;
+    node.head = head(status({ state: "PENDING", createdAt: t("15:13:59") }), rollback);
+    expect(read(node)).toMatchObject({ bot: { state: "lgtm", followUp: { running: false } }, ci: { state: "green" } });
+    node.head = head(status({ state: "PENDING", createdAt: t("15:16") }), rollback);
+    expect(read(node)).toMatchObject({ bot: { state: "none", followUp: { running: true } }, ci: { state: "pending" } });
+  });
+});

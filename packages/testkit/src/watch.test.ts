@@ -472,6 +472,48 @@ describe("notas importadas del clanker-loop", () => {
 });
 
 describe("avisa a los flujos", () => {
+  test("un wait del bot ve el status de ejecución que llega después de la review sin cambiar el PR ni el CI verde", async () => {
+    const packDir = join(dir, "pack");
+    writeFileSync(join(packDir, "pack.json"), JSON.stringify({
+      id: "acme",
+      version: 2,
+      activate: { githubOrgs: ["octocat"] },
+      reviewBot: {
+        logins: ["review-bot[bot]"],
+        request: { type: "comment", body: "/review" },
+        lgtm: { reviewState: "APPROVED", bodyMatch: "LGTM", sameSha: true },
+        verdict: { match: "<!-- review-id=(\\d+) -->", check: { name: "/review", id: "^review:(\\d+)$" } },
+      },
+    }));
+    await packs.load(packDir);
+    const pr = sim.openPr({ head: "one" });
+    pr.ci("green");
+    pr.botLgtm({ body: "LGTM\n\n<!-- review-id=41 -->" });
+    await wake();
+    flows.save({
+      ...ciFlow(),
+      id: "bot",
+      start: "bot",
+      nodes: { bot: {
+        type: "wait",
+        event: "pr.botRound",
+        args: { pr: "$run.params.pr", after: 0 },
+        on: { lgtm: "@done", findings: "@failed", failed: "@failed", again: "@failed", follow: "@failed", stuck: "@failed" },
+      } },
+    });
+    const runId = flows.start("bot", { type: "issue", id: "CLA-74" }, { pr: ref(pr.number) });
+    await waiting();
+    expect(cache.list()[0]?.state).toMatchObject({ bot: { state: "none" }, ci: { state: "green" } });
+
+    pr.status(`/review #${pr.number}`, "SUCCESS", {
+      creator: { __typename: "Bot", login: "review-bot" }, description: "Review completed · 0 findings",
+    });
+    await wake(31 * SECOND);
+    await finished(runId);
+
+    expect(flows.getRun(runId).steps.map((s) => [s.nodeId, s.outcome])).toEqual([["bot", "lgtm"]]);
+  });
+
   test("un wait de CI se cierra con la señal de Watch, sin sondeo propio", async () => {
     const pr = sim.openPr({ head: "one" });
     pr.ci("pending");

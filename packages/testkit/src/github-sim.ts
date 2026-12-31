@@ -123,7 +123,7 @@ export interface SimPr {
   /** Un comentario de la conversación del PR. */
   comment(by: Who, body: string): void;
   check(name: string, outcome: CheckOutcome, opts?: { required?: boolean; sha?: string; externalId?: string }): void;
-  status(context: string, state: StatusState, opts?: { required?: boolean; sha?: string }): void;
+  status(context: string, state: StatusState, opts?: { required?: boolean; sha?: string; creator?: Who; description?: string }): void;
   /** Un solo check requerido (`ci`) en verde, rojo o en curso sobre el head actual. */
   ci(outcome: "green" | "red" | "pending", opts?: { name?: string }): void;
   requestReview(login: string): void;
@@ -605,9 +605,12 @@ export async function startGitHubSim(options: GitHubSimOptions): Promise<GitHubS
         pr.updatedAt = comment.createdAt;
       },
       check,
-      status(context, state, { required = requiredChecks.has(context), sha = headSha(pr) } = {}) {
+      status(context, state, { required = requiredChecks.has(context), sha = headSha(pr), creator, description } = {}) {
         if (required) requiredChecks.add(context);
-        setContext(pr, sha, { __typename: "StatusContext", context, state, isRequired: required });
+        setContext(pr, sha, {
+          __typename: "StatusContext", context, state, isRequired: required, commit: { oid: sha },
+          ...(creator && { creator: actor(creator), createdAt: tick() }), description,
+        });
       },
       ci(outcome, { name: checkName = "ci" } = {}) {
         const conclusion = { green: "success", red: "failure", pending: "pending" } as const;

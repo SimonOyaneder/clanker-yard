@@ -1,5 +1,5 @@
 import type { BotFinding, MergeStrategy, PrState, ReviewerState, ResolvedPack } from "@clanker/api";
-import { botResults, followUpOf, isDocsThread, isLgtm, managedFindings, readManaged, type ReviewBot } from "./bot-threads";
+import { botFailureAt, botResults, followUpOf, isDocsThread, isLgtm, managedFindings, readManaged, relevantReviewContext, type ReviewBot } from "./bot-threads";
 import { evaluateMerge, GITHUB_BUTTON } from "./merge-strategy";
 import type { Actor, PrNode, RawContext, RawReview, RawThread } from "./pr-query";
 
@@ -120,13 +120,9 @@ function approversOf(node: PrNode, isHuman: IsHuman, viewer: string): string[] {
   return [...approved].flatMap(([login, yes]) => (yes ? [login] : [])).sort();
 }
 
-// Solo asociamos un check inequívoco con el nombre exacto del comando del pack.
 export function failedBotCheck(node: PrNode, { reviewBot }: ResolvedPack): { failedCheckStartedAt?: string } {
-  if (!reviewBot || node.head.oid !== node.headRefOid) return {};
-  const matches = node.head.contexts.filter((c) => c.__typename === "CheckRun" && c.name === reviewBot.request.body);
-  const check = matches[0];
-  if (matches.length !== 1 || check?.__typename !== "CheckRun" || check.status !== "COMPLETED" || check.conclusion !== "FAILURE") return {};
-  return check.startedAt ? { failedCheckStartedAt: check.startedAt } : {};
+  const at = reviewBot && botFailureAt(node, reviewBot);
+  return at ? { failedCheckStartedAt: at } : {};
 }
 
 type BotReview = Pick<PrState["bot"], "state" | "sha" | "reviewId" | "at" | "findings">;
@@ -219,8 +215,9 @@ function checkOf(context: RawContext): Check {
  * Con `ciRules` del pack cuentan todos los checks menos `ignoreChecks`; sin ellas, solo los checks
  * requeridos de la branch protection. Rojo gana sobre pendiente.
  */
-function ciOf(node: PrNode, { ciRules }: ResolvedPack): PrState["ci"] {
-  const checks = node.head.contexts.map(checkOf);
+function ciOf(node: PrNode, { ciRules, reviewBot }: ResolvedPack): PrState["ci"] {
+  const contexts = reviewBot ? node.head.contexts.filter(relevantReviewContext(node, reviewBot)) : node.head.contexts;
+  const checks = contexts.map(checkOf);
   const ignored = new Set(ciRules?.ignoreChecks);
   const counted = ciRules ? checks.filter((c) => !ignored.has(c.name)) : checks.filter((c) => c.required);
   const ok = new Set<string>(ciRules?.okStates ?? DEFAULT_OK_STATES);

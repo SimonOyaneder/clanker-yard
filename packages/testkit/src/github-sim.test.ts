@@ -690,7 +690,13 @@ describe("rutas y repos", () => {
   });
 
   test("conecta un PAT: el simulador pasa la validación de permisos del core", async () => {
-    const fresh = createConnections({ store: openStore({ path: ":memory:" }), secrets: createFileSecrets({ dir: join(dir, "otro") }), github: { baseUrl: sim.baseUrl } });
+    const fresh = createConnections({
+      store,
+      secrets: createFileSecrets({ dir: join(dir, "otro") }),
+      github: { baseUrl: sim.baseUrl },
+      // El PAT grabado en user.ok vence el 20 de diciembre de 2026.
+      now: () => Date.UTC(2026, 11, 1),
+    });
 
     await expect(fresh.setPat(TOKEN, "ui")).resolves.toMatchObject({ account: "octocat", status: "active" });
   });

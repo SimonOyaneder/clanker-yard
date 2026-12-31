@@ -15,7 +15,7 @@ import { createRepos, type Repos } from "../repos/repos";
 import { healthyGitHub, startFakeGitHub, type FakeGitHub, type FakeRequest, type RecordedResponse } from "../testing/github/fake-github";
 import { PrNotFoundError } from "./pr-query";
 import { graphqlNotFound, prGraphql } from "../testing/github/fake-pr-graphql";
-import { bot, checkRun, HEAD_SHA, prNode, review, thread, user } from "../testing/github/pr-fixtures";
+import { bot, checkRun, HEAD_SHA, OLD_SHA, prNode, review, thread, user } from "../testing/github/pr-fixtures";
 import { createPrs } from "./prs";
 import { seedPr } from "../testing/pull-requests";
 
@@ -132,6 +132,18 @@ describe("prs.get", () => {
       ["PrContexts", "100"],
     ]);
     expect(graphqlRequests()[1]!.body).toMatchObject({ variables: { id: "PR_kwDOexample" } });
+  });
+
+  test("no mezcla páginas de checks de un head con las de otro", async () => {
+    const contexts = Array.from({ length: 101 }, (_, i) => checkRun(`check-${i}`, "SUCCESS"));
+    const first = prGraphql(prNode({ head: { oid: HEAD_SHA, contexts } }));
+    const next = prGraphql(prNode({ headRefOid: OLD_SHA, head: { oid: OLD_SHA, contexts } }));
+    const connections = await connect((request) => {
+      const { query } = request.body as { query: string };
+      return (query.includes("query PrContexts") ? next : first)(request);
+    });
+
+    await expect(createPrs({ connections, packs }).get(REPO)).rejects.toThrow(/el head .* cambió/i);
   });
 
   test("las reviews pedidas a un equipo no son un revisor", async () => {

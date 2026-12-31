@@ -102,8 +102,8 @@ const BotVerdict = z.strictObject({
   /** Un resultado que calza quedó a medias: no trae hallazgos que atender, hay que pedirlo de nuevo. */
   incomplete: Pattern.optional(),
   /**
-   * El check que el bot deja por cada review de código. El primer grupo de `id`, sobre el `external_id` del check, tiene
-   * que ser el id del resultado para que un LGTM sobre el head valga; mientras el check corre, hay una ronda en curso.
+   * El check de ejecución de código. El primer grupo de `id` vincula su `external_id` con el veredicto.
+   * Si el publicador usa el status `<name> #<PR>`, el core correlaciona su finalización con el veredicto en el head.
    */
   check: z.strictObject({ name: z.string().min(1), id: Pattern }).optional(),
 });
